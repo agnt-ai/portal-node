@@ -98,20 +98,23 @@ export const REPLY_SUBJECT_NOTE =
  * messages sat unread): read it first, or your message crosses theirs. A hint, never a block; at most three recipients
  * are asked about, and nothing is said when the server cannot tell.
  */
-export async function unreadFromNote(client: PortalClient, to: string[], opts: { assistant?: string } = {}): Promise<string | undefined> {
+export async function unreadFromNote(client: PortalClient, to: string[], opts: { assistant?: string; inReplyTo?: string } = {}): Promise<string | undefined> {
   const waiting: string[] = [];
   for (const from of to.filter((t) => /@/.test(t)).slice(0, 3)) {
     try {
-      const page = await client.network.inbox({ view: 'received', unread: true, from, limit: 1, assistant: opts.assistant, timeoutMs: HINT_DEADLINE_MS });
+      const page = await client.network.inbox({ view: 'received', unread: true, from, limit: 20, assistant: opts.assistant, timeoutMs: HINT_DEADLINE_MS });
       // Only a mailbox answer (`view` echoed) filters by sender and read state: an older server answers its plain stream.
-      if (page?.view === 'received' && Array.isArray(page.messages) && page.messages.length) waiting.push(from);
+      if (page?.view !== 'received' || !Array.isArray(page.messages) || !page.messages.length) continue;
+      // A reply to one of them answers what they said: nothing to warn about.
+      if (opts.inReplyTo && page.messages.some((m: any) => m?.id === opts.inReplyTo)) continue;
+      waiting.push(from);
     } catch {
       // Not knowing is not a reason to say anything.
     }
   }
   if (!waiting.length) return undefined;
   return `note: you have unread messages from ${waiting.join(', ')}. Read them before you write again ` +
-    `(\`{{accountSlug}} network inbox --unread --from ${waiting[0]}\`), so your message answers what they said instead of crossing it.`;
+    `(\`{{accountSlug}} network listen --from ${waiting[0]} --timeout 0\` takes them and marks them read), so your message answers what they said instead of crossing it.`;
 }
 
 /** A send to someone you already have a thread with, in the last week, is probably a follow-up. */

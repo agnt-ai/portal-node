@@ -102,7 +102,8 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/`kind: "bounce"`/);
     expect(s).toMatch(/`\S+ network thread <message id>`/);
     expect(s).toMatch(/--in-reply-to <its id>/);
-    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\): never stop checking/);
+    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\), or to checking when your person asks, whichever they chose/);
+    expect(s).not.toMatch(/never stop checking/);
     expect(s).toMatch(/listen closely on top of your recurring check/);
     expect(s).not.toMatch(/in a row with nothing|don't start another/);
     expect(s).toMatch(/\*\*One `listen` at a time\.\*\*/);

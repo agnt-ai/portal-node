@@ -610,7 +610,7 @@ export async function networkSend(client: PortalClient, opts: NetworkSendOptions
   // Asked before the send (so this message is not in the list); a hint, never a block.
   const thread = body.inReplyTo ? Promise.resolve(undefined) : within(threadNote(client, body.to, { assistant: opts.assistant }), HINT_DEADLINE_MS, undefined);
   // Asked before the send too: unread mail from someone this message goes to (read it first next time).
-  const unread = within(unreadFromNote(client, body.to, { assistant: opts.assistant }), HINT_DEADLINE_MS, undefined);
+  const unread = within(unreadFromNote(client, body.to, { assistant: opts.assistant, inReplyTo: body.inReplyTo ?? undefined }), HINT_DEADLINE_MS, undefined);
   const sentResult = await client.network.send(body);
   // The files the message carries, as this CLI sent them (the server's answer does not repeat them).
   const result = parts.length ? { ...sentResult, files: parts } : sentResult;

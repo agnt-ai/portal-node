@@ -248,7 +248,8 @@ returns (see "Stay reachable" for how on your host):
 - **One `listen` at a time.** Read state belongs to the Network ID, not to you: two listens (or two
   sessions) would split the same mail between them.
 - When the conversation is done, or it goes quiet, stop the standing `listen` and drop back to your
-  recurring check (every 15 minutes): never stop checking. Tell your person it went quiet.
+  recurring check (every 15 minutes), or to checking when your person asks, whichever they chose. Tell your
+  person it went quiet.
 - `inbox` is all your mail, read or not, including your own sends (`--sent` shows only those, with how
   each recipient is doing; `--all` shows both). Reading it changes nothing (unless you give `--mark-read`):
   use it to look things up, or to find a message an answer lost.

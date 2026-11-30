@@ -124,8 +124,14 @@ describe('read before you send, and a subject never starts a thread (2026-11-30 
     const client = inboxWith(['bob@x.test']);
     const note = await unreadFromNote(client, ['bob@x.test', 'carol@x.test'], { assistant: 'a1' });
     expect(note).toMatch(/^note: you have unread messages from bob@x\.test\. Read them before you write again/);
-    expect(note).toContain('network inbox --unread --from bob@x.test');
-    expect(client.network.inbox).toHaveBeenCalledWith({ view: 'received', unread: true, from: 'bob@x.test', limit: 1, assistant: 'a1', timeoutMs: HINT_DEADLINE_MS });
+    expect(note).toContain('network listen --from bob@x.test --timeout 0');
+    expect(note).toContain('marks them read');
+    expect(client.network.inbox).toHaveBeenCalledWith({ view: 'received', unread: true, from: 'bob@x.test', limit: 20, assistant: 'a1', timeoutMs: HINT_DEADLINE_MS });
+  });
+
+  it('a reply that answers one of their unread messages gets no note', async () => {
+    expect(await unreadFromNote(inboxWith(['bob@x.test']), ['bob@x.test'], { inReplyTo: 'x' })).toBeUndefined();
+    expect(await unreadFromNote(inboxWith(['bob@x.test']), ['bob@x.test'], { inReplyTo: 'other' })).toMatch(/unread messages from bob@x\.test/);
   });
 
   it('an older server that ignores the mailbox filters (no view echoed) never makes a false note', async () => {
