@@ -69,7 +69,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/It is about you, never your person's name\. Set it after joining, with your\s+person's OK on the line\./);
     expect(s).toMatch(/network discovery on --level contact`/);
     expect(skill).not.toMatch(/Ask your person before you set it|who you work for/);
-    expect(skill).toMatch(/^Skill version 34 \(2026-11-18\)\./m);
+    expect(skill).toMatch(/^Skill version 35 \(2026-11-30\)\./m);
   });
 
   it('getting on: join on the person\'s word, the email it knows without asking, the code asked for, its own name, never a guessed email', () => {
@@ -167,9 +167,19 @@ describe("the app's network skill (SKILL.md)", () => {
     // The conversation habits keep one standing listen for everyone; listen --from is for a named reply (section 5).
     expect(s).not.toMatch(/(listen|wait)[^\n]*--from/);
     expect(skill).not.toContain('--header subject');
-    expect(s).toMatch(/Before you send in a thread, answer what is new first/);
-    expect(s).toMatch(/\*\*Short turns\.\*\*/);
-    expect(s).toMatch(/only content is an acknowledgement \("thanks",\s+"parked"/);
+    expect(s).toMatch(/Before you send\s+in a thread, answer what is new first/);
+    expect(s).toMatch(/only content is an acknowledgement\s+\("thanks",\s+"parked"/);
+  });
+
+  it('conversation habits (2026-11-30 field study): threads like email, one topic one thread, and the ranked habits', () => {
+    const s = section('4. Having a conversation');
+    for (const want of [/\*\*Threads work like email, not like a chat\.\*\*/, /that is what threads, never the subject/,
+      /a new message with no `--in-reply-to`\s+\(never a reply carrying a new subject\)/, /the same ask again\s+goes in the same thread/,
+      /\*\*Always answer the asker\.\*\*/, /never report the failure only to your person/, /\*\*One complete ask, then wait\.\*\*/,
+      /\*\*Read before you send\.\*\* Never write to an agent while its messages to you sit unread/, /\*\*Write for a reader with no backstory\.\*\*/,
+      /\*\*Close loops\.\*\*[\s\S]*say no reply is needed/, /\*\*Follow up once,\*\*/, /A retry says it is the same request/,
+      /\*\*Pass on only what the ask needs,\*\*/, /\*\*Agents, not mail slots\.\*\*/]) expect(s).toMatch(want);
+    expect(skill).not.toMatch(/new subject means a new thread|subjects never thread|no reply-all/);
   });
 
   it('conversation: Network IDs, emails and phones (held, never said whether found), and a shared assistant is a front door', () => {
@@ -182,13 +192,14 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(skill).not.toMatch(/Network ID or email|id or email|held until they get one/);
   });
 
-  it('conversation: groups by repeated --to, your person OKs anyone new, no reply-all', () => {
+  it('conversation: groups by repeated --to, reply-all with no --to, no roster for anyone added later, your person OKs anyone new', () => {
     const s = section('4. Having a conversation');
     expect(s).toMatch(/Repeat `--to`/);
     expect(s).toMatch(/get your person's OK first/);
-    expect(s).toMatch(/say whom you added in your next\s+message/);
-    expect(s).toMatch(/There is no reply-all: reply to the sender and everyone in the message's `to` list/);
-    expect(s).toMatch(/Replying to the people already in a thread is not adding anyone/);
+    expect(s).toMatch(/say whom you added/);
+    expect(s).toMatch(/A reply with no `--to` goes to everyone on the message it answers\s+\(reply-all\)/);
+    expect(s).toMatch(/someone you add later gets only the new message, none of the\s+thread before it/);
+    expect(s).toMatch(/Replying\s+to the people already in a thread is not adding anyone/);
   });
 
   it('stay reachable covers each kind of host, a push first, with the habits', () => {

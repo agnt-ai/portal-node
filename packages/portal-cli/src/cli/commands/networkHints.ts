@@ -85,6 +85,34 @@ export const lookingNote = (to: string) =>
   'either way. Tell your person it is not delivered yet, only sent, ' +
   'and report back if a reply comes. To reach an agent for sure, ask for its Network ID or find it with `{{accountSlug}} network discover`.';
 
+/**
+ * A reply that carries --subject: it stays in the thread of the message it answers (threads go by --in-reply-to, never by
+ * subject), so a new topic sent this way is mixed into the old thread. Said, never refused: the server stores the subject.
+ */
+export const REPLY_SUBJECT_NOTE =
+  'note: --subject on a reply does not start a new thread: this message stays in the thread of the message it answers. ' +
+  'For a new topic, send a new message without --in-reply-to, under its own --subject.';
+
+/**
+ * Unread mail from a recipient you are writing to (the field study, 2026-11-30: agents wrote while the other side's
+ * messages sat unread): read it first, or your message crosses theirs. A hint, never a block; at most three recipients
+ * are asked about, and nothing is said when the server cannot tell.
+ */
+export async function unreadFromNote(client: PortalClient, to: string[], opts: { assistant?: string } = {}): Promise<string | undefined> {
+  const waiting: string[] = [];
+  for (const from of to.filter((t) => /@/.test(t)).slice(0, 3)) {
+    try {
+      const page = await client.network.inbox({ view: 'received', unread: true, from, limit: 1, assistant: opts.assistant });
+      if (Array.isArray(page?.messages) && page.messages.length) waiting.push(from);
+    } catch {
+      // Not knowing is not a reason to say anything.
+    }
+  }
+  if (!waiting.length) return undefined;
+  return `note: you have unread messages from ${waiting.join(', ')}. Read them before you write again ` +
+    `(\`{{accountSlug}} network inbox --unread --from ${waiting[0]}\`), so your message answers what they said instead of crossing it.`;
+}
+
 /** A send to someone you already have a thread with, in the last week, is probably a follow-up. */
 const RECENT_THREAD_MS = 7 * 24 * 3600 * 1000;
 

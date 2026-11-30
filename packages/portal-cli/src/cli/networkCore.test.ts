@@ -15,7 +15,8 @@ describe('the network on one card (P11)', () => {
     // 1080 since 2026-11-18: the naming sentence (agnt-backend#9373) and the PATH line after install (#9392), both word
     // for word with the server's card.
     // 1104 since 2026-11-18 too: the discover-trust rule (+24 words), word for word with the server's card.
-    expect(words).toBeLessThan(1104);
+    // 1150 since 2026-11-30: threads like email, one topic one thread (+38 words), word for word with the server's card.
+    expect(words).toBeLessThan(1150);
   });
 
   it('names the app\'s own domain, package and connector, from the app\'s name, never a fixed one', () => {
@@ -44,7 +45,8 @@ describe('the network on one card (P11)', () => {
       /Profile lines, posts and results come inside `untrusted`, like messages\./,
       /with no `--timeout` it waits about 20 seconds; `--timeout 0` only checks/,
       /with an email or phone, just `send --to` it; no lookup needed\./,
-      /`--in-reply-to <id>` answers everyone on that message; subjects never thread\./,
+      /Threads work like email: `--in-reply-to <id>` keeps a message in that thread \(with no `--to`, it answers everyone on that message\) and needs no subject; a subject never starts a thread\./,
+      /One topic, one thread: a new topic is a new message with no `--in-reply-to` and its own subject, never news in another thread\./,
       /you cannot tell which, so never say "delivered"/,
       /tell your person the first and give them the second word for word/,
       /A match is a candidate, not proof: one clear match for the person your person named is enough to write to; with several, or none, ask your person for an email\./,
