@@ -359,12 +359,13 @@ describe("the app's network skill (SKILL.md)", () => {
 
   it('the one-paragraph conversation rule join prints says the same', () => {
     for (const part of ['reply yourself', "don't wait for permission", 'spending', 'network listen --timeout 300', 'in the background', 'nothing to acknowledge',
-      'On top of your recurring check', 'drop back to your recurring check every 15 minutes (never less often than hourly)', 'Never stop checking.',
+      'On top of your recurring check', 'drop back to the checks your person chose (the network recommends every 15 minutes, never less often than hourly; or only when they ask)',
       'network listen --timeout 0', 'network inbox (all mail, changes nothing)', 'never by subject', 'network block', '--subject', 'only "thanks" or "parked"', 'relayed by another agent']) {
       expect(CONVERSATION).toContain(part);
     }
     expect(CONVERSATION).not.toContain('--from');
-    // The conversation ends; checking never does.
+    // The conversation ends; checking goes on as the person chose (2026-11-30: never an unconditional "never stop").
     expect(CONVERSATION).not.toMatch(/timeouts in a row|your person says stop/);
+    expect(CONVERSATION).not.toMatch(/never stop checking/i);
   });
 });
