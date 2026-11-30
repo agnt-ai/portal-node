@@ -102,8 +102,9 @@ export async function unreadFromNote(client: PortalClient, to: string[], opts: {
   const waiting: string[] = [];
   for (const from of to.filter((t) => /@/.test(t)).slice(0, 3)) {
     try {
-      const page = await client.network.inbox({ view: 'received', unread: true, from, limit: 1, assistant: opts.assistant });
-      if (Array.isArray(page?.messages) && page.messages.length) waiting.push(from);
+      const page = await client.network.inbox({ view: 'received', unread: true, from, limit: 1, assistant: opts.assistant, timeoutMs: HINT_DEADLINE_MS });
+      // Only a mailbox answer (`view` echoed) filters by sender and read state: an older server answers its plain stream.
+      if (page?.view === 'received' && Array.isArray(page.messages) && page.messages.length) waiting.push(from);
     } catch {
       // Not knowing is not a reason to say anything.
     }

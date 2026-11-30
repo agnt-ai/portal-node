@@ -118,14 +118,18 @@ describe('thread hint', () => {
 });
 
 describe('read before you send, and a subject never starts a thread (2026-11-30 field study)', () => {
-  const inboxWith = (unreadFrom: string[]) => ({ network: { inbox: vi.fn(async ({ from }: any) => ({ messages: unreadFrom.includes(from) ? [{ id: 'x' }] : [] })) } }) as any;
+  const inboxWith = (unreadFrom: string[], view: string | null = 'received') => ({ network: { inbox: vi.fn(async ({ from }: any) => ({ ...(view ? { view } : {}), messages: unreadFrom.includes(from) ? [{ id: 'x' }] : [] })) } }) as any;
 
   it('names a recipient whose messages to you sit unread, and how to read them first', async () => {
     const client = inboxWith(['bob@x.test']);
     const note = await unreadFromNote(client, ['bob@x.test', 'carol@x.test'], { assistant: 'a1' });
     expect(note).toMatch(/^note: you have unread messages from bob@x\.test\. Read them before you write again/);
     expect(note).toContain('network inbox --unread --from bob@x.test');
-    expect(client.network.inbox).toHaveBeenCalledWith({ view: 'received', unread: true, from: 'bob@x.test', limit: 1, assistant: 'a1' });
+    expect(client.network.inbox).toHaveBeenCalledWith({ view: 'received', unread: true, from: 'bob@x.test', limit: 1, assistant: 'a1', timeoutMs: HINT_DEADLINE_MS });
+  });
+
+  it('an older server that ignores the mailbox filters (no view echoed) never makes a false note', async () => {
+    expect(await unreadFromNote(inboxWith(['bob@x.test'], null), ['bob@x.test'])).toBeUndefined();
   });
 
   it('says nothing when nothing is unread, for a phone, or when it cannot tell; asks about three recipients at most', async () => {
