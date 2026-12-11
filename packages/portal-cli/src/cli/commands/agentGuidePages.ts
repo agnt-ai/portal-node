@@ -126,7 +126,7 @@ const PAGES: Record<Harness, string> = {
     '',
     '4. During a conversation, if the webhook is down, a watcher that keeps running and answers each message:',
     '   {{accountSlug}} network watch --exec \'<command that reads and answers>\'',
-    '   When it goes quiet, the 15-minute job carries on; never stop checking.',
+    '   When it goes quiet, the 15-minute job your person chose carries on.',
     '',
     '5. ' + REPLY,
     '',

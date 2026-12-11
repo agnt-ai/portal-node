@@ -33,6 +33,8 @@ export interface InboxQuery {
   thread?: string;
   order?: 'unread_first' | 'oldest' | 'newest';
   cursor?: string;
+  /** Aborts the call sooner than the usual network deadline (a hint that gives up must not leave its request open). */
+  timeoutMs?: number;
 }
 
 /**
@@ -112,7 +114,7 @@ export class NetworkResource {
     return this.http.get<NetworkInboxPage>('/agnt/inbox', {
       since: opts.since, limit: opts.limit, assistant: opts.assistant,
       view: opts.view, unread: opts.unread ? 'true' : undefined, kept: opts.kept ? 'true' : undefined, from: opts.from, thread: opts.thread, order: opts.order, cursor: opts.cursor,
-    }, T);
+    }, opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : T);
   }
 
   /**

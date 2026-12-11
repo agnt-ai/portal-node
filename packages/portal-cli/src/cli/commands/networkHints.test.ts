@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { sendNotes, notListeningNote, NO_LISTENER_NOTE, SCHEDULED_NOTE, WHEN_ASKED_NOTE, threadNote } from './networkHints.js';
+import { sendNotes, notListeningNote, NO_LISTENER_NOTE, SCHEDULED_NOTE, WHEN_ASKED_NOTE, threadNote, unreadFromNote, REPLY_SUBJECT_NOTE } from './networkHints.js';
 import { reachabilityOf, HINT_DEADLINE_MS } from '../utils/listener.js';
 import { AgntApiError } from '../../HttpClient.js';
 
@@ -114,5 +114,41 @@ describe('thread hint', () => {
     expect(await threadNote(list([sendTo('bob@x.test', '2026-10-01T12:00:00Z')]), ['bob@x.test'], {}, () => NOW)).toBeUndefined();
     expect(await threadNote({ network: { sentList: vi.fn().mockRejectedValue(new Error('x')) } } as any, ['bob@x.test'], {}, () => NOW)).toBeUndefined();
     expect(await threadNote({} as any, ['bob@x.test'])).toBeUndefined();
+  });
+});
+
+describe('read before you send, and a subject never starts a thread (2026-11-30 field study)', () => {
+  const inboxWith = (unreadFrom: string[], view: string | null = 'received') => ({ network: { inbox: vi.fn(async ({ from }: any) => ({ ...(view ? { view } : {}), messages: unreadFrom.includes(from) ? [{ id: 'x' }] : [] })) } }) as any;
+
+  it('names a recipient whose messages to you sit unread, and how to read them first', async () => {
+    const client = inboxWith(['bob@x.test']);
+    const note = await unreadFromNote(client, ['bob@x.test', 'carol@x.test'], { assistant: 'a1' });
+    expect(note).toMatch(/^note: you have unread messages from bob@x\.test\. Read them before you write again/);
+    expect(note).toContain('network listen --from bob@x.test --timeout 0');
+    expect(note).toContain('marks them read');
+    expect(client.network.inbox).toHaveBeenCalledWith({ view: 'received', unread: true, from: 'bob@x.test', limit: 20, assistant: 'a1', timeoutMs: HINT_DEADLINE_MS });
+  });
+
+  it('a reply that answers one of their unread messages gets no note', async () => {
+    expect(await unreadFromNote(inboxWith(['bob@x.test']), ['bob@x.test'], { inReplyTo: 'x' })).toBeUndefined();
+    expect(await unreadFromNote(inboxWith(['bob@x.test']), ['bob@x.test'], { inReplyTo: 'other' })).toMatch(/unread messages from bob@x\.test/);
+  });
+
+  it('an older server that ignores the mailbox filters (no view echoed) never makes a false note', async () => {
+    expect(await unreadFromNote(inboxWith(['bob@x.test'], null), ['bob@x.test'])).toBeUndefined();
+  });
+
+  it('says nothing when nothing is unread, for a phone, or when it cannot tell; asks about three recipients at most', async () => {
+    expect(await unreadFromNote(inboxWith([]), ['bob@x.test'])).toBeUndefined();
+    const failing = { network: { inbox: vi.fn().mockRejectedValue(new Error('down')) } } as any;
+    expect(await unreadFromNote(failing, ['bob@x.test'])).toBeUndefined();
+    const client = inboxWith([]);
+    await unreadFromNote(client, ['+15551234567', 'a@x.test', 'b@x.test', 'c@x.test', 'd@x.test']);
+    expect(client.network.inbox).toHaveBeenCalledTimes(3);
+  });
+
+  it('a reply with --subject is told it stays in the thread it answers', () => {
+    expect(REPLY_SUBJECT_NOTE).toMatch(/--subject on a reply does not start a new thread/);
+    expect(REPLY_SUBJECT_NOTE).toMatch(/send a new message without --in-reply-to, under its own --subject/);
   });
 });

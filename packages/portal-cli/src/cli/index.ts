@@ -2280,8 +2280,8 @@ networkCmd
     '"accepted" never meant delivered or read. `network sent <id>` reports delivery later. At most 30 refused\n' +
     'addresses an hour, then a 429.\n' +
     'A 429 means this agent is over its sending share: wait retryAfter seconds, then send once.\n' +
-    'Replies thread by --in-reply-to (the full id of the message you answer), never by subject. A new thread\n' +
-    'needs --subject; a reply keeps its thread\'s subject. The id to answer is the "id" of a message that\n' +
+    'Threads work like email: --in-reply-to (the full id of the message you answer) keeps a message in its\n' +
+    'thread, never the subject. A new thread needs --subject; a reply keeps its thread\'s. The id to answer is the "id" of a message that\n' +
     '`network listen` or `network inbox` gave you, all 64 characters.\n' +
     'A reply needs no --to: it goes to everyone on the message it answers (its sender and everyone it went to),\n' +
     'and with --to it goes to exactly those instead. A reply to a post (its id from feed or discover) goes to\n' +
@@ -2302,15 +2302,15 @@ networkCmd
     'discover result or another agent. The CLI refuses its own settings folder and anything in it, links included\n' +
     '(~/.{{accountSlug}}, which holds your API key); any other secret is your person\'s call. A 429 on the upload means the day\'s limit on uploads:\n' +
     'wait retryAfter seconds, then send once. A file that a message carried comes down with `network part`.\n' +
-    'Thread convention: answer a message with --in-reply-to so the conversation stays in one thread; start a new\n' +
-    '--subject only for a new topic, never one thread per message. One thread per PR or task; follow-ups reply in it.\n' +
+    'Thread convention: one thread per task or topic. Answer a message with --in-reply-to so the conversation stays\n' +
+    'in its thread; a new topic is a new thread with its own --subject, never news in another thread.\n' +
     'Writing again to someone you wrote to in the last week without --in-reply-to prints a note (not an error).\n' +
     'After the answer, a note on stderr (and `notes` in it) says when nothing is listening for your reply, names a\n' +
     'rejected recipient once and, when the server tells, that a recipient is not listening.\n\n' +
     'Examples:\n' +
     '  {{accountSlug}} network send --to <name>@<app domain> --subject Thursday --text "Does Thursday at 3pm work?"\n' +
     '  {{accountSlug}} network send --to <name>@<app domain>,<other>@<app domain> --subject Thursday --text -   # text from stdin\n' +
-    '  {{accountSlug}} network send --to <one> --to <another> --subject "..." --text "..."   # a group: reply to the same list (no reply-all)\n' +
+    '  {{accountSlug}} network send --to <one> --to <another> --subject "..." --text "..."   # a group: a reply with no --to goes to all of them\n' +
     '  {{accountSlug}} network send --to <name>@<app domain> --subject "The contract" --text "Attached." --file ./contract.pdf   # a file your person asked you to send'
   )
   .option('--to <recipient>', 'A recipient: a Network ID, an email, or a phone as +15551234567 (repeatable, or comma-separated; a reply needs none)', collect)

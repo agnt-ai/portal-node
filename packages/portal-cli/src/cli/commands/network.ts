@@ -20,7 +20,7 @@ import { removeProfile, resolveProfileName } from '../utils/credentials.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { deliveryLine, unreadSummaryLine, idForLine } from './mailboxFormat.js';
 import { listenerStatus, reachabilityOf, within, HINT_DEADLINE_MS, type ProcessLister, type ListenerDeps } from '../utils/listener.js';
-import { sendNotes, threadNote } from './networkHints.js';
+import { sendNotes, threadNote, unreadFromNote, REPLY_SUBJECT_NOTE } from './networkHints.js';
 import { FilesUsageError, PartsError, planFiles, uploadFiles, downloadPartTo, type PartDownloadOptions } from './networkFiles.js';
 import { nextStepsBlock, profileFlagFor } from '../utils/nextSteps.js';
 import { builtInTellUser } from '../utils/firstCard.js';
@@ -609,6 +609,8 @@ export async function networkSend(client: PortalClient, opts: NetworkSendOptions
   if (parts.length) body.parts = parts;
   // Asked before the send (so this message is not in the list); a hint, never a block.
   const thread = body.inReplyTo ? Promise.resolve(undefined) : within(threadNote(client, body.to, { assistant: opts.assistant }), HINT_DEADLINE_MS, undefined);
+  // Asked before the send too: unread mail from someone this message goes to (read it first next time).
+  const unread = within(unreadFromNote(client, body.to, { assistant: opts.assistant, inReplyTo: body.inReplyTo ?? undefined }), HINT_DEADLINE_MS, undefined);
   const sentResult = await client.network.send(body);
   // The files the message carries, as this CLI sent them (the server's answer does not repeat them).
   const result = parts.length ? { ...sentResult, files: parts } : sentResult;
@@ -617,6 +619,9 @@ export async function networkSend(client: PortalClient, opts: NetworkSendOptions
   const notes = await within(sendNotes(client, result, { assistant: opts.assistant, profile: deps.profile }, { processes: deps.processes, scheduledSince: deps.scheduledSince, whenAskedSince: deps.whenAskedSince }), HINT_DEADLINE_MS, [] as string[]);
   const threadHint = await thread;
   if (threadHint) notes.push(threadHint);
+  if (body.inReplyTo && body.headers?.subject) notes.push(REPLY_SUBJECT_NOTE);
+  const unreadHint = await unread;
+  if (unreadHint) notes.push(unreadHint);
   // Each piece once (2026-11-16: the looking hint showed three times): the server's `hint` stays in the answer, as it
   // came, and is printed on stderr once; `notes` carries only what this CLI adds.
   const hint = typeof result?.hint === 'string' && result.hint.trim() ? `note: ${result.hint.trim()}` : undefined;

@@ -11,10 +11,10 @@ import { onlyScheduled, onlyWhenAsked, type ListenerStatus } from './listener.js
 
 /** The thread conventions, as one short paragraph: used by `network send --help`, the skill and the docs. */
 export const THREAD_CONVENTIONS =
-  'One thread per topic. Answer a message with `--in-reply-to <its id>` so the conversation stays in its thread. ' +
-  'Start a new thread (`--subject "<a few words>"`) only for a new topic, never one per message. One thread per PR or ' +
-  'task, and follow-ups to it reply in that thread. Check `network inbox` (or `network thread <id>`) for an existing thread with the ' +
-  'same person before you open another.';
+  'Threads work like email: one thread per task or topic. Answer a message with `--in-reply-to <its id>` so the conversation ' +
+  'stays in its thread, under its first subject. A new topic is a new thread (`--subject "<a few words>"` naming it), never one ' +
+  'per message and never news in another thread; follow-ups reply in that thread. Check `network inbox` (or `network thread <id>`) ' +
+  'for a thread on the same topic before you open another.';
 
 /** What each `listen` exit means: the same in the block whatever is set up. */
 const LISTEN_EXITS = 'It hands you what is unread and marks it read: nothing to acknowledge. Exit 0: messages arrived (handle them, then listen again). ' +
