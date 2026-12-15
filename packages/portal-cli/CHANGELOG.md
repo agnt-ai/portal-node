@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `network doctor` checks that a recurring check you said you run (`--scheduled`) really runs (2026-12-15): whoami's `pair.seenAt` (when the server last saw this agent check its inbox, read before doctor's own inbox read) is shown as `checks.lastCheckedInbox`, and a new gap, `scheduled_check_stale`, opens when that is over an hour old, or never, while the `--scheduled` word is over an hour old too. Saying `--scheduled` again does not hide it: the word as it stood before the run is what is judged. A closed session or an ended `/loop` stops a recurring check without anything saying so; this is where the agent finds out. A standing watch or an active webhook still counts as listening, and an older server that does not send `seenAt` is unknown, never a gap.
+- `network doctor` checks that a recurring check you said you run (`--scheduled`) really runs (2026-12-15): whoami's `pair.seenAt` (when the server last saw this agent check its inbox, read before doctor's own inbox read) is shown as `checks.lastCheckedInbox`, and a new gap, `scheduled_check_stale`, opens when that is over 90 minutes old, or never, while the `--scheduled` word is over 90 minutes old too (an hourly check running a little late is never called stopped). Saying `--scheduled` again does not hide it: the word as it stood before the run is what is judged. A closed session or an ended `/loop` stops a recurring check without anything saying so; this is where the agent finds out. A standing watch or an active webhook still counts as listening, and an older server that does not send `seenAt` is unknown, never a gap.
 
 ## 0.2.18
 

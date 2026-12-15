@@ -10,7 +10,7 @@
  *     only when it cannot schedule anything or its person told it to stop), nothing listening is said plainly, not a gap;
  *   - a recurring check the agent said it runs (`--scheduled`) that has really run: the server's last record of this agent
  *     checking its inbox (`pair.seenAt` in whoami, read first, before this command's own inbox read moves it) is under
- *     STALE_SCHEDULED_MS old. Older, or never, while that word is older than STALE_SCHEDULED_MS too, is a gap: a closed
+ *     STALE_SCHEDULED_MS (90 minutes) old. Older, or never, while that word is older than STALE_SCHEDULED_MS too, is a gap: a closed
  *     session or an ended /loop stops the check and nothing else would say so (2026-12-15, Instinct). A server that does
  *     not say when it last saw the agent is unknown, not a gap;
  *   - no unread backlog, and which threads wait for an answer (the server's unread summary, on servers that keep one);
@@ -120,9 +120,9 @@ export function listenerGaps(status: ListenerStatus, flag: string, scheduled = f
 
 /**
  * A recurring check that ran lately leaves a listen at least this recent: the guide asks for one every 15 minutes, never
- * less often than hourly.
+ * less often than hourly, so an hourly check that runs a little late is never called stopped.
  */
-export const STALE_SCHEDULED_MS = 60 * 60_000;
+export const STALE_SCHEDULED_MS = 90 * 60_000;
 
 /**
  * The gap for a recurring check the agent said it runs (`markedAt`, when it said so, before this run) that the server has

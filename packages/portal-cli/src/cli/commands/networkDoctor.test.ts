@@ -196,12 +196,15 @@ describe('network doctor', () => {
     expect((other.result as any).gaps.map((g: any) => g.id)).toEqual(['no_listener']);
   });
 
-  it('a --scheduled check the server has not seen run for over an hour is a gap; a fresh word, a recent listen or an older server is not', async () => {
+  it('a --scheduled check the server has not seen run for over 90 minutes is a gap; a fresh word, a recent listen or an older server is not', async () => {
     const H = 3_600_000;
     const iso = (ms: number) => new Date(ms).toISOString();
     const withSeen = (seenAt: string | null) => { const c = fake(); c.network.whoami.mockResolvedValue({ address: 'claude-code-7k3m9q2x@agent.example.test', pair: { seenAt } }); return c; };
     // The word was given two hours ago, the last listen three hours ago: stale, with the fix.
     schedule.set('claude-code', iso(NOW - 2 * H));
+    // An hourly check a little late (70 minutes) is not stale.
+    const late = await networkDoctor(withSeen(iso(NOW - 70 * 60_000)), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((late.result as any).gaps).toEqual([]);
     const stale = await networkDoctor(withSeen(iso(NOW - 3 * H)), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect(stale.exitCode).toBe(1);
     const gap = (stale.result as any).gaps.find((g: any) => g.id === 'scheduled_check_stale');
@@ -224,7 +227,7 @@ describe('network doctor', () => {
     expect((watched.result as any).gaps).toEqual([]);
   });
 
-  it('staleScheduledGap: a word given in the last hour is not judged yet; never and old listens are', () => {
+  it('staleScheduledGap: a word given in the last 90 minutes is not judged yet; never and old listens are', () => {
     const iso = (ms: number) => new Date(ms).toISOString();
     expect(staleScheduledGap(iso(NOW - STALE_SCHEDULED_MS + 60_000), null, '', NOW)).toBeUndefined();
     expect(staleScheduledGap(undefined, null, '', NOW)).toBeUndefined();
