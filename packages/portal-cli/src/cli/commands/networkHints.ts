@@ -18,7 +18,8 @@ export const NO_LISTENER_NOTE =
 /** Checks only when the person asks were recorded: a reply waits for that, so say so, once, plainly. */
 export const WHEN_ASKED_NOTE =
   'You check for messages only when your person asks (you cannot schedule anything, or they told you to stop): a reply waits until then, so tell them one may come. ' +
-  'While this conversation is live and they want the answer, keep `{{accountSlug}} network listen --timeout 300` running and run it again each time it returns.';
+  'While this conversation is live and they want the answer, keep `{{accountSlug}} network listen --timeout 300` running and run it again each time it returns. ' +
+  'If you can schedule a recurring check after all and your person has not told you to stop, set it up and run `{{accountSlug}} network doctor --scheduled`.';
 
 /** Only the recurring check will hear a reply: say when, and to listen closely while the conversation is live. */
 export const SCHEDULED_NOTE =

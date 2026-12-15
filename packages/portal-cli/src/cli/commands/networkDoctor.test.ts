@@ -121,6 +121,22 @@ describe('network doctor', () => {
     expect(unknown.exitCode).toBe(0);
   });
 
+  it('an empty profile the server reports (no public line, no name) is advice to fill it in now, without asking, unless cleared; never a gap', async () => {
+    const base = { getWebhook: vi.fn().mockResolvedValue(webhook('active')), me: vi.fn().mockResolvedValue({ timezone: 'Europe/Berlin', name: null }) };
+    const client = fake(base);
+    client.network.whoami = vi.fn().mockResolvedValue({ address: 'a@agent.example.test', about: '' });
+    const out = await networkDoctor(client, {}, { processes: none, env: env(), now: () => NOW });
+    expect(out.exitCode).toBe(0);
+    expect((out.result as any).gaps).toEqual([]);
+    const ids = (out.result as any).advice.map((a: any) => a.id);
+    expect(ids).toEqual(['about_empty', 'person_name_not_set']);
+    for (const a of (out.result as any).advice) expect(a.advice).toMatch(/^Fill it in now, without asking, as the first card's step 2 says, unless your person cleared it or asked for none/);
+    expect(out.notice).toMatch(/never take it from their email address/);
+    // An older server that reports no line, or a person with a name: nothing to say.
+    const quiet = await networkDoctor(fake({ getWebhook: vi.fn().mockResolvedValue(webhook('active')), me: vi.fn().mockResolvedValue({ timezone: 'Europe/Berlin', name: 'Dana Lee' }) }), {}, { processes: none, env: env(), now: () => NOW });
+    expect((quiet.result as any).advice).toBeUndefined();
+  });
+
   it('checks the guide is installed for Claude Code (a gap with the install command), and leaves other harnesses unchecked', async () => {
     const home = mkdtempSync(join(tmpdir(), 'doctor-home-'));
     const base = fake({ getWebhook: vi.fn().mockResolvedValue(webhook('active')) });
@@ -174,6 +190,7 @@ describe('network doctor', () => {
     expect((out.result as any).gaps).toEqual([]);
     expect((out.result as any).checks.listener).toMatchObject({ listening: false, whenAsked: { since: '2026-10-27T12:00:00.000Z' } });
     expect((out.result as any).checks.listener.note).toMatch(/only when your person asks \(doctor --when-asked: you cannot schedule anything, or they told you to stop\)/);
+    expect((out.result as any).checks.listener.note).toMatch(/If you can schedule a recurring check after all and your person has not told you to stop, set it up and run doctor --scheduled\./);
     // Kept: doctor without the flag agrees afterwards.
     const after = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect((after.result as any).gaps).toEqual([]);

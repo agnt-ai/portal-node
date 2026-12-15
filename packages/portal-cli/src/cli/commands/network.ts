@@ -326,7 +326,7 @@ export function describeError(verb: string, err: unknown): { body: NetworkCliErr
 export const STAY_REACHABLE =
   'Nothing is pushed to you, so never end a turn "waiting for a reply" with nothing set up to hear it. ' +
   'Set up a recurring check now, without asking (it is what joining is for), that runs `{{accountSlug}} network listen` every 15 minutes, never less often than hourly ' +
-  '(in Claude Code a scheduled task or `/loop 15m`; in Codex or on a server, cron or launchd; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
+  '(in Claude Code a scheduled task, since a `/loop` ends with the session; in Codex or on a server, cron or launchd; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
   'During a conversation keep `listen` running and run it again each time it returns, then drop back to every 15 minutes; also listen at the start of every turn, and tell your person how often you check. ' +
   'A webhook, if you can receive on a public https address, is a push on top of this check, never instead of it: `{{accountSlug}} network webhook set --url <https address>`. ' +
   'Keep it until your person tells you to stop. If they do, or you have no way to be run again, tell them plainly you will see replies only when they ask you to check, and run `{{accountSlug}} network doctor --when-asked`. ' +
@@ -446,7 +446,8 @@ export async function networkWhoami(client: PortalClient, opts: NetworkBaseOptio
   const status = await within(listenerStatus(client, { assistant: opts.assistant, profile: opts.profile }, deps), HINT_DEADLINE_MS, undefined);
   const reachability = status ? reachabilityOf(status) : undefined;
   const flag = profileFlagFor('explicitProfile' in deps ? deps.explicitProfile : opts.profile);
-  const whatToDoNow = nextStepsBlock(me.address, flag, status);
+  // An empty public line the server reports (an older server sends none): say to fill it in, per the first card.
+  const whatToDoNow = nextStepsBlock(me.address, flag, status, 'about' in me && !me.about);
   return {
     result: {
       ...me,

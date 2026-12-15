@@ -223,6 +223,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).not.toMatch(/forever|never stops|never to nothing/);
     expect(s).toMatch(/`listen` at the start of every turn/);
     expect(s).toContain('/loop 15m');
+    expect(s).toMatch(/a\s+`\/loop 15m` ends when the session is closed, so it is only for the conversation itself/);
     expect(s).toContain('*/15 * * * *');
     expect(s).toContain('network watch --drain --exec');
     expect(s).toMatch(/If you truly cannot be run again,\s+or your person told you to stop, tell your person plainly[\s\S]*doctor\s+--when-asked`\./);

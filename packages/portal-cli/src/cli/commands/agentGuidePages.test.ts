@@ -60,13 +60,22 @@ describe('agent-guide --for', () => {
       // The listening closely during a conversation comes after the recurring check and the webhook.
       expect(page.indexOf('network webhook set'), h).toBeLessThan(page.search(/network (listen --timeout 300|watch --exec)/));
     }
+    // The first card's order on every page: join, the check, the profile with the one question, then doctor.
+    for (const h of HARNESSES) {
+      const page = steps(h);
+      const at = ['network join --email', 'Check your inbox now', 'network profile --person-name', 'how to answer other agents', 'network doctor`'].map((p) => page.indexOf(p));
+      expect(at.every((i) => i >= 0), h).toBe(true);
+      expect([...at].sort((x, y) => x - y), h).toEqual(at);
+      expect(page, h).toMatch(/until they answer, follow the recommendation/);
+      expect(page, h).not.toMatch(/with your person's OK/i);
+    }
     // Codex and a server: cron or launchd every 15 minutes, running the drain once per message waiting.
     for (const h of ['codex', 'server'] as const) expect(steps(h), h).toContain(`*/15 * * * * ${DEFAULT_ACCOUNT_SLUG} network watch --drain --exec '`);
   });
 
-  it('Claude Code: a scheduled task or /loop 15m, then listen in the background during a conversation; no drain', () => {
+  it('Claude Code: a scheduled task (a /loop ends with the session), then listen in the background during a conversation; no drain', () => {
     const page = steps('claude-code');
-    expect(page).toMatch(/a scheduled task or `\/loop 15m`/);
+    expect(page).toMatch(/a scheduled task \(a `\/loop 15m`\s+ends with the session, so it is only for the conversation\)/);
     expect(page).toContain(`${DEFAULT_ACCOUNT_SLUG} network doctor --scheduled`);
     expect(page.indexOf('/loop 15m')).toBeLessThan(page.indexOf('network listen --timeout 300'));
     expect(page).toMatch(/drop back to the recurring check\./);

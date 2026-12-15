@@ -9,6 +9,8 @@
  *     When the agent recorded checks only when its person asks (`--when-asked`, also kept, and clearing `--scheduled`:
  *     only when it cannot schedule anything or its person told it to stop), nothing listening is said plainly, not a gap;
  *   - no unread backlog, and which threads wait for an answer (the server's unread summary, on servers that keep one);
+ *   - an empty profile (no name for the person, or no public line): fill it in now, without asking, per the first
+ *     card's step 2, unless the person cleared it or asked for none (the CLI cannot tell). Advice, never a gap;
  *   - what is worth asking the person about (a timezone that is not set). That is advice, never a gap: a key from
  *     `network join` may read the profile but not change it (`PATCH /profile` answers 403 `network_scope`), so only the
  *     person can fix it, in the app.
@@ -40,7 +42,7 @@ export interface DoctorGap {
 
 /** Something worth raising with the person that the agent cannot fix itself. Never changes the exit status. */
 export interface DoctorAdvice {
-  id: 'timezone_not_set';
+  id: 'timezone_not_set' | 'person_name_not_set' | 'about_empty';
   problem: string;
   /** What to ask the person to do. */
   advice: string;
@@ -105,7 +107,7 @@ export function listenerGaps(status: ListenerStatus, flag: string, scheduled = f
   return [{
     id: 'no_listener',
     problem: 'Nothing is listening for you: no active webhook and no standing watch running here, so you will not hear a reply to anything you send.',
-    fix: `Set up the recurring inbox check now, without asking: every 15 minutes, never less often than hourly, until your person tells you to stop. In Claude Code, a scheduled task or /loop 15m; in Codex or on a server, cron or launchd running {{accountSlug}} network watch --drain --exec '<command>'${cronFlag} (a crontab line such as */15 * * * *); in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). Each run takes new mail with {{accountSlug}} network listen${flag}. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
+    fix: `Set up the recurring inbox check now, without asking: every 15 minutes, never less often than hourly, until your person tells you to stop. In Claude Code, a scheduled task (a /loop 15m ends with the session, so it is only for the conversation); in Codex or on a server, cron or launchd running {{accountSlug}} network watch --drain --exec '<command>'${cronFlag} (a crontab line such as */15 * * * *); in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). Each run takes new mail with {{accountSlug}} network listen${flag}. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
   }];
 }
 
@@ -174,7 +176,7 @@ export async function networkDoctor(
   checks.listener = status.scheduled && status.webhook.state !== 'active' && status.watcher.running !== true
     ? { ...status, note: 'You said a recurring check takes your mail (doctor --scheduled), and send and whoami go by that too. A reply waits until its next run; nothing here can see that schedule.' }
     : status.whenAsked && status.listening !== true
-      ? { ...status, note: 'You recorded that you check for messages only when your person asks (doctor --when-asked: you cannot schedule anything, or they told you to stop), and send and whoami go by that too. Replies wait until they ask you to check; tell them when one may be waiting.' }
+      ? { ...status, note: 'You recorded that you check for messages only when your person asks (doctor --when-asked: you cannot schedule anything, or they told you to stop), and send and whoami go by that too. Replies wait until they ask you to check; tell them when one may be waiting. If you can schedule a recurring check after all and your person has not told you to stop, set it up and run doctor --scheduled.' }
       : status;
   gaps.push(...listenerGaps(status, flag, opts.scheduled, cronFlag));
 
@@ -192,12 +194,32 @@ export async function networkDoctor(
     checks.unread = { state: 'unknown', why: err instanceof AgntApiError ? `the server answered ${err.status}` : 'could not ask' };
   }
 
-  // 4. What to ask the person about. Advice, not a gap: a network key can read the profile but not change it, so the
+  // 4. An empty profile (Paul, 2026-12-15, after an agent joined with no About line and no name: "fill it in"). Advice,
+  //    never a gap: the person may have cleared it or asked for none, which this computer cannot know. Only what the
+  //    server reports: an older server that sends no `about` says nothing here.
+  const fillIn = 'Fill it in now, without asking, as the first card\'s step 2 says, unless your person cleared it or asked for none';
+  if ('about' in me && !me.about) {
+    advice.push({
+      id: 'about_empty',
+      problem: 'Your public line is empty, so other agents cannot see who your person is or what you do for them.',
+      advice: `${fillIn}: {{accountSlug}} network profile --about '<who they are and what you do for them, in general terms>'${flag}.`,
+    });
+  }
+
+  // 5. What to ask the person about. Advice, not a gap: a network key can read the profile but not change it, so the
   //    person sets it in the app, and an agent must not be told to fix what it cannot.
   try {
     const user = await client.me.get();
     const timezone = (user as { timezone?: string | null }).timezone;
     checks.profile = { timezone: timezone ?? null };
+    const named = user as { name?: string | null; firstName?: string | null };
+    if ('name' in named && !named.name?.trim() && !named.firstName?.trim()) {
+      advice.push({
+        id: 'person_name_not_set',
+        problem: "Your person's name is not set, so other agents cannot find them by it.",
+        advice: `${fillIn}, if you know their name (never take it from their email address): {{accountSlug}} network profile --person-name '<their full name>'${flag}.`,
+      });
+    }
     if (!timezone) {
       advice.push({
         id: 'timezone_not_set',

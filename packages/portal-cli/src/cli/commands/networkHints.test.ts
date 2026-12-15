@@ -28,6 +28,7 @@ describe('send notes', () => {
     const notes = await sendNotes(noHook(), sent([{ to: 'a@agent.example.test', status: 'accepted' }]), {}, { processes: none, scheduledSince: unsaid, whenAskedSince: async () => '2026-11-16T10:00:00.000Z' });
     expect(notes).toEqual([WHEN_ASKED_NOTE]);
     expect(WHEN_ASKED_NOTE).toMatch(/^You check for messages only when your person asks \(you cannot schedule anything, or they told you to stop\)/);
+    expect(WHEN_ASKED_NOTE).toMatch(/If you can schedule a recurring check after all and your person has not told you to stop, set it up and run `\S+ network doctor --scheduled`\./);
   });
 
   it('agrees with doctor --scheduled: a recorded recurring check is never "no listener", and says to listen closely meanwhile', async () => {
