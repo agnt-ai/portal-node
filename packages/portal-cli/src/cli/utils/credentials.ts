@@ -281,6 +281,15 @@ export async function aboutClearedSince(profile: string | undefined, address: st
   return !entry.address || !address || entry.address === address ? entry.at : undefined;
 }
 
+/**
+ * The profile a cron or launchd line must name: the one the command resolved, else the one a bare command would use
+ * (the persisted default, or "default"). A scheduler carries no environment that names the agent, so the line always
+ * says it (2026-12-15).
+ */
+export async function scheduledProfileName(profile?: string): Promise<string> {
+  return profile || (await resolveProfileName().catch(() => 'default'));
+}
+
 /** When this profile's agent said it checks on a schedule, or undefined if it never did. */
 export async function scheduledCheckSince(profile: string | undefined): Promise<string | undefined> {
   const at = (await readConfig()).scheduledChecks?.[profile ?? ''];

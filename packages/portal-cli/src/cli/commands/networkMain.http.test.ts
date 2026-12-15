@@ -504,6 +504,9 @@ describe('network: the compiled CLI against the API as it answers today, two age
     // At a random minute, never on the quarter hour; keep an existing check (Anindya, 2026-12-15).
     expect(watch.stdout).toContain('7,22,37,52 * * * *');
     expect(watch.stdout).not.toContain('*/15');
+    // Every cron line names the profile (2026-12-15).
+    expect(watch.stdout).toMatch(/7,22,37,52 \* \* \* \*\s+\S+ network watch --profile <your profile> --drain --exec/);
+    expect(listen.stdout).toContain('network watch --profile <your profile> --drain --exec');
     expect(watch.stdout).toMatch(/keep it and never add a\s+second/);
     expect(listen.stdout).toMatch(/at a random minute rather than on the quarter hour/);
     expect(listen.stdout).toMatch(/A scheduled run takes new mail with `listen --timeout 0`\./);

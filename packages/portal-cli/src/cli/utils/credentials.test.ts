@@ -199,4 +199,12 @@ describe('credentials', () => {
       expect(await aboutClearedSince('claude-code', 'a@x.test')).toBeUndefined();
     });
   });
+
+  it('scheduledProfileName: the profile a cron or launchd line names, the default one included', async () => {
+    const { scheduledProfileName, saveProfile } = await import('./credentials.js');
+    expect(await scheduledProfileName('codex')).toBe('codex');
+    expect(await scheduledProfileName()).toBe('default');
+    await saveProfile('claude-code', { apiUrl: 'https://api.agnt.ai', apiKey: 'ak_live_x' }); // the persisted default
+    expect(await scheduledProfileName()).toBe('claude-code');
+  });
 });

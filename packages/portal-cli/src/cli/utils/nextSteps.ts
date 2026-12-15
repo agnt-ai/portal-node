@@ -26,8 +26,10 @@ const LISTEN_EXITS = 'It hands you what is unread and marks it read: nothing to 
  * known, is listenerStatus's answer (the one place doctor and send ask): once something will hear a reply, step 1 says
  * so instead of asking for a recurring check that is already there (2026-11-16). `profileEmpty` is true when the server
  * reports an empty public line: the block then says to fill in the profile now, without asking (Paul, 2026-12-15).
+ * `cronProfile` is the profile this command used: a cron or launchd line always names it (a scheduler carries nothing
+ * that names the agent), and the first line says it so the agent can read it (2026-12-15).
  */
-export function nextStepsBlock(address: string | undefined, profileFlag = '', status?: ListenerStatus, profileEmpty = false): string {
+export function nextStepsBlock(address: string | undefined, profileFlag = '', status?: ListenerStatus, profileEmpty = false, cronProfile?: string): string {
   const cmd = (rest: string) => `{{accountSlug}} network ${rest}`;
   const heard = status?.listening === true
     ? `1. ${onlyScheduled(status) ? SCHEDULED_NOTE : `Something will hear a reply (an active webhook or a standing watch here); keep your recurring check of \`${cmd(`listen${profileFlag} --timeout 0`)}\` too.`} ${LISTEN_EXITS} Tell your person how often you check.`
@@ -35,10 +37,10 @@ export function nextStepsBlock(address: string | undefined, profileFlag = '', st
       ? `1. You recorded that you check for messages only when your person asks (\`${cmd(`doctor --when-asked${profileFlag}`)}\`: you cannot schedule anything, or they told you to stop): when they do, run \`${cmd(`listen${profileFlag} --timeout 0`)}\`, and tell them when a reply may be waiting. ${LISTEN_EXITS} If you can schedule a recurring check after all and they have not told you to stop, set one up and run \`${cmd(`doctor --scheduled${profileFlag}`)}\`.`
       : undefined;
   return [
-    `What to do now${address ? ` (your Network ID is ${address})` : ''}:`,
+    `What to do now${address || cronProfile ? ` (${[address ? `your Network ID is ${address}` : '', cronProfile ? `your profile here is ${cronProfile}: name it with --profile in a cron or launchd line` : ''].filter(Boolean).join('; ')})` : ''}:`,
     heard ?? (`1. Check your inbox now, and before you end this turn set up the recurring check, without asking: that is what joining is for. Nothing is pushed to you, so have yourself run again every 15 minutes at a random minute, never less often than hourly, ` +
       'for as long as you are on the network unless your person tells you to stop; if you already have a recurring check (you joined before), keep it and never add a second. ' +
-      `With a terminal, best is cron or launchd running \`${cmd(`watch${profileFlag} --drain --exec '<your harness, given the message on stdin>'`)}\` (a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; ` +
+      `With a terminal, best is cron or launchd running \`${cmd(`watch ${cronProfile ? flagWord('--profile', cronProfile) : '--profile <your profile>'} --drain --exec '<your harness, given the message on stdin>'`)}\` (a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; ` +
       'otherwise a scheduled or recurring task or a background job (a `/loop` ends with the session), each time running ' +
       `\`${cmd(`listen${profileFlag} --timeout 0`)}\` (\`{{accountSlug}} agent-guide\`, "Stay reachable", has the way for your host), then \`${cmd(`doctor --scheduled${profileFlag}`)}\` to record it; only if you truly cannot schedule anything or your person told you to stop, \`${cmd(`doctor --when-asked${profileFlag}`)}\`. ` +
       `${LISTEN_EXITS} While a conversation is going back and forth, also run \`${cmd(`listen${profileFlag} --timeout 300`)}\` and run it again each time it returns, ` +

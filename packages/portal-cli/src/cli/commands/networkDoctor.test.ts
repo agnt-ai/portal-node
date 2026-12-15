@@ -16,6 +16,7 @@ vi.mock('../utils/credentials.js', () => ({
   markWhenAskedCheck: vi.fn(async (profile?: string) => { asked.set(profile ?? '', '2026-10-27T12:00:00.000Z'); schedule.delete(profile ?? ''); }),
   whenAskedCheckSince: vi.fn(async (profile?: string) => asked.get(profile ?? '')),
   aboutClearedSince: vi.fn(async () => undefined),
+  scheduledProfileName: vi.fn(async (profile?: string) => profile || 'default'),
 }));
 beforeEach(() => { schedule.clear(); asked.clear(); });
 
@@ -63,7 +64,7 @@ describe('network doctor', () => {
     // when nothing can be scheduled or the person said stop), then a webhook, then a watch during conversations.
     expect(gap.fix).toMatch(/^Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop\. If you already have one \(you joined before\), keep it and never add a second\./);
     expect(gap.fix).toContain('/loop 15m');
-    expect(gap.fix).toContain("network watch --drain --exec '<your harness, given the message on stdin>' --profile claude-code");
+    expect(gap.fix).toContain("network watch --profile claude-code --drain --exec '<your harness, given the message on stdin>'");
     expect(gap.fix).toContain('7,22,37,52 * * * *');
     expect(gap.fix).not.toContain('*/15');
     expect(gap.fix).toMatch(/which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time/);
@@ -229,7 +230,7 @@ describe('network doctor', () => {
     const own = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     const fix = (own.result as any).gaps.find((g: any) => g.id === 'no_listener').fix as string;
     expect(fix.match(/--profile claude-code/g)).toHaveLength(1);
-    expect(fix).toContain("network watch --drain --exec '<your harness, given the message on stdin>' --profile claude-code");
+    expect(fix).toContain("network watch --profile claude-code --drain --exec '<your harness, given the message on stdin>'");
     expect(fix).toContain('network listen --timeout 0.');
     expect(fix).toContain('network doctor --scheduled to say');
     // A profile chosen by hand: every command names it.
@@ -289,6 +290,8 @@ describe('finding a standing watch', () => {
     expect(countWatchers(['node i.js network watch --exec handle it --profile other'], 'mine')).toBe(0);
     expect(countWatchers(['node i.js network watch --exec handle it --profile mine'], 'mine')).toBe(1);
     expect(countWatchers(['node i.js network watch --drain --exec handle it'])).toBe(0);
+    // The cron line as taught since 2026-12-15, the profile right after watch: still a drain, never a standing watch.
+    expect(countWatchers(['node i.js network watch --profile codex --drain --exec handle it'], 'codex')).toBe(0);
   });
 
   it('within() gives the fallback when the work stalls or fails, and the value when it settles in time', async () => {

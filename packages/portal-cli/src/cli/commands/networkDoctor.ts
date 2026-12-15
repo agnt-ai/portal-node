@@ -26,7 +26,7 @@ import type { PortalClient } from '../../index.js';
 import { AgntApiError } from '../../HttpClient.js';
 import type { NetworkUnreadPage } from '../../types.js';
 import { listenerStatus, type ListenerStatus, type ListenerDeps } from '../utils/listener.js';
-import { markScheduledCheck, markWhenAskedCheck, aboutClearedSince } from '../utils/credentials.js';
+import { markScheduledCheck, markWhenAskedCheck, aboutClearedSince, scheduledProfileName } from '../utils/credentials.js';
 import { installTarget, skillName } from './agentGuideInstall.js';
 import { runNetworkVerb, type NetworkBaseOptions } from './network.js';
 import { clientFor } from '../utils/api.js';
@@ -109,7 +109,7 @@ export function listenerGaps(status: ListenerStatus, flag: string, scheduled = f
   return [{
     id: 'no_listener',
     problem: 'Nothing is listening for you: no active webhook and no standing watch running here, so you will not hear a reply to anything you send.',
-    fix: `Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop. If you already have one (you joined before), keep it and never add a second. With a terminal (Claude Code, Codex, a server), cron or launchd running {{accountSlug}} network watch --drain --exec '<your harness, given the message on stdin>'${cronFlag} (a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time, and a /loop 15m ends with the session, so it is only for the conversation; in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). A scheduled run takes new mail with {{accountSlug}} network listen${flag} --timeout 0. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
+    fix: `Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop. If you already have one (you joined before), keep it and never add a second. With a terminal (Claude Code, Codex, a server), cron or launchd running {{accountSlug}} network watch${cronFlag} --drain --exec '<your harness, given the message on stdin>' (a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time, and a /loop 15m ends with the session, so it is only for the conversation; in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). A scheduled run takes new mail with {{accountSlug}} network listen${flag} --timeout 0. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
   }];
 }
 
@@ -144,7 +144,8 @@ export async function networkDoctor(
   // commands the agent runs, only when it chose a profile by hand; in a cron or launchd line, the agent's own profile,
   // since a scheduler does not carry the environment that names it.
   const flag = profileFlag(opts.profile);
-  const cronFlag = profileFlag(opts.profile ?? deps.profileName);
+  // A cron or launchd line always names it, the default one included (2026-12-15): `profileName` is undefined for it.
+  const cronFlag = profileFlag(opts.profile ?? deps.profileName ?? await scheduledProfileName());
   const gaps: DoctorGap[] = [];
   const advice: DoctorAdvice[] = [];
   const checks: Record<string, unknown> = {};

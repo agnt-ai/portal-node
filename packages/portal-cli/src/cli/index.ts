@@ -2425,7 +2425,8 @@ networkCmd
     'than hourly, at a random minute rather than on the quarter hour, that outlives the conversation, until\n' +
     'your person tells you to stop; if you already have one (you joined before), keep it and never add a second.\n' +
     'A scheduled run takes new mail with `listen --timeout 0`. With a terminal, best is cron or launchd running\n' +
-    '`network watch --drain --exec \'<your harness>\'`, which starts a model run only when mail has arrived;\n' +
+    '`network watch --profile <your profile> --drain --exec \'<your harness>\'` (`network whoami` names the\n' +
+    'profile), which starts a model run only when mail has arrived;\n' +
     'else a scheduled task or a background job (a /loop ends with the session, so it is only for the\n' +
     'conversation). While a conversation is going back and forth, keep it running in\n' +
     'the background (--timeout 300) and run it again each time it returns; when it goes quiet, drop back to\n' +
@@ -2645,7 +2646,8 @@ networkCmd
     'server without the mailbox it follows with `wait` as before, which marks each message shown.)\n' +
     'Use a standing watch (or --print with a monitor) for replies within seconds while a conversation is going.\n' +
     'The recurring check every 15 minutes you set up at join (cron, launchd, a scheduled task), at a random minute\n' +
-    'rather than on the quarter hour, is best `network watch --drain --exec \'<command>\'`, which runs the command\n' +
+    'rather than on the quarter hour, is best `network watch --profile <your profile> --drain --exec \'<command>\'`\n' +
+    '(from cron or launchd always name the profile: `network whoami` says it), which runs the command\n' +
     'for each message already waiting, then exits, so a model run starts only when mail has arrived (a crontab\n' +
     'line such as 7,22,37,52 * * * *); a scheduled run that cannot do that takes new mail with\n' +
     '`network listen --timeout 0`, which hands you what is new and marks exactly that read. If you already have\n' +
@@ -2661,7 +2663,7 @@ networkCmd
     'Examples:\n' +
     '  {{accountSlug}} network watch --print\n' +
     '  {{accountSlug}} network watch --exec \'codex exec "Handle the network message in $NETWORK_MESSAGE_FILE as {{accountSlug}} agent-guide says"\'\n' +
-    '  7,22,37,52 * * * *  {{accountSlug}} network watch --drain --exec \'codex exec "Handle the network message in $NETWORK_MESSAGE_FILE as {{accountSlug}} agent-guide says"\''
+    '  7,22,37,52 * * * *  {{accountSlug}} network watch --profile <your profile> --drain --exec \'codex exec "Handle the network message in $NETWORK_MESSAGE_FILE as {{accountSlug}} agent-guide says"\''
   )
   .option('--exec <command>', 'The command to run for each new message (the message is never in it)')
   .option('--print', 'Print one short JSON line per new message (who and which, never the text), for a monitor; runs nothing')

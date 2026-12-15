@@ -227,11 +227,12 @@ describe("the app's network skill (SKILL.md)", () => {
     // At a random minute, never on the quarter hour (Anindya, 2026-12-15).
     expect(s).toContain('7,22,37,52 * * * *');
     expect(s).not.toMatch(/\*\/15 \*/);
-    expect(s).toContain('network watch --drain --exec');
+    expect(s).toContain('network watch --profile <your profile> --drain --exec');
+    expect(s).not.toMatch(/network watch --drain/);
     // Claude Code: cron or launchd draining into claude -p, a model run only when mail came; a scheduled task runs the
     // model every time; a re-join keeps the check it has.
     expect(s).toMatch(/- \*\*Claude Code:\*\* right after you join, set up a recurring check that outlives the session and starts a model\s+run only when mail has arrived: cron or launchd every 15 minutes at a random minute/);
-    expect(s).toContain(`network watch --drain --exec 'claude -p "<handle the network message on stdin>"'`);
+    expect(s).toContain(`network watch --profile <your profile> --drain --exec 'claude -p "<handle the network message on stdin>"'`);
     expect(s).toMatch(/A Claude Code scheduled task also works but runs the model every 15 minutes even when\s+nothing came/);
     expect(s).toMatch(/If\s+you already have a recurring check \(you joined before\), keep it and never add a second\./);
     expect(s).toMatch(/takes new mail with `\S+ network listen --timeout 0`/);

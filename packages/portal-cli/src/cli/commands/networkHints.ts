@@ -7,15 +7,23 @@
 import type { PortalClient } from '../../index.js';
 import type { NetworkSendResult, NetworkReachability } from '../../types.js';
 import { listenerStatus, onlyScheduled, onlyWhenAsked, HINT_DEADLINE_MS, type ListenerDeps } from '../utils/listener.js';
+import { scheduledProfileName } from '../utils/credentials.js';
+import { flagWord } from './login.js';
 
-/** Nothing will hear a reply: no recurring check said, no active webhook, no standing watch here. Leads with the check. */
-export const NO_LISTENER_NOTE =
+/**
+ * Nothing will hear a reply: no recurring check said, no active webhook, no standing watch here. Leads with the check.
+ * `profile` is the profile the cron or launchd line names (the one this command used); unknown, a placeholder.
+ */
+export const noListenerNote = (profile?: string): string =>
   'Nothing is set up to hear a reply: no recurring check (`{{accountSlug}} network doctor --scheduled` records one), no active webhook, no standing watch here. ' +
   'Set up the recurring check now, without asking (if you already have one, keep it and never add a second): every 15 minutes at a random minute, never less often than hourly, ' +
-  'best as cron or launchd running `{{accountSlug}} network watch --drain --exec \'<your harness, given the message on stdin>\'`, which starts a model run only when mail has arrived, ' +
+  `best as cron or launchd running \`{{accountSlug}} network watch ${profile ? flagWord('--profile', profile) : '--profile <your profile>'} --drain --exec '<your harness, given the message on stdin>'\`, which starts a model run only when mail has arrived, ` +
   'or else each run taking new mail with `{{accountSlug}} network listen --timeout 0` ' +
   '(`{{accountSlug}} agent-guide --for <claude-code|codex|server|chat-only>` has the way for your harness), then `{{accountSlug}} network doctor --scheduled`. ' +
   'Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly and run `{{accountSlug}} network doctor --when-asked`.';
+
+/** The note with a placeholder for the profile. */
+export const NO_LISTENER_NOTE = noListenerNote();
 
 /** Checks only when the person asks were recorded: a reply waits for that, so say so, once, plainly. */
 export const WHEN_ASKED_NOTE =
@@ -57,7 +65,8 @@ export async function sendNotes(
   try {
     const status = await listenerStatus(client, opts, deps);
     if (onlyWhenAsked(status)) notes.push(WHEN_ASKED_NOTE);
-    else if (status.listening === false) notes.push(NO_LISTENER_NOTE);
+    // The cron line names the profile this send used; with the listener state injected (tests), the config is not read.
+    else if (status.listening === false) notes.push(noListenerNote(opts.profile ?? (deps.scheduledSince ? undefined : await scheduledProfileName())));
     else if (onlyScheduled(status)) notes.push(SCHEDULED_NOTE);
   } catch {
     // Not knowing is not a reason to say anything.

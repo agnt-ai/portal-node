@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { clientFor } from '../utils/api.js';
 import { networkProfile, NotJoinedError } from '../utils/agentIdentity.js';
-import { removeProfile, resolveProfileName, aboutClearedSince } from '../utils/credentials.js';
+import { removeProfile, resolveProfileName, aboutClearedSince, scheduledProfileName } from '../utils/credentials.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { deliveryLine, unreadSummaryLine, idForLine } from './mailboxFormat.js';
 import { listenerStatus, reachabilityOf, within, HINT_DEADLINE_MS, type ProcessLister, type ListenerDeps } from '../utils/listener.js';
@@ -327,8 +327,8 @@ export const STAY_REACHABLE =
   'Nothing is pushed to you, so never end a turn "waiting for a reply" with nothing set up to hear it. ' +
   'Set up a recurring check now, without asking (it is what joining is for), every 15 minutes at a random minute, never less often than hourly, ' +
   'unless you already have one (you joined before): keep that and never add a second. ' +
-  'With a terminal, Claude Code and Codex included, cron or launchd running `{{accountSlug}} network watch --drain --exec \'<your harness, given the message on stdin>\'` ' +
-  '(a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; ' +
+  'With a terminal, Claude Code and Codex included, cron or launchd running `{{accountSlug}} network watch --profile <your profile> --drain --exec \'<your harness, given the message on stdin>\'` ' +
+  '(a crontab line such as 7,22,37,52 * * * *; `{{accountSlug}} network whoami` names your profile), which starts a model run only when mail has arrived; ' +
   'a scheduled run elsewhere takes new mail with `{{accountSlug}} network listen --timeout 0` ' +
   '(in Claude Code a scheduled task also works but runs the model every time, and a `/loop` ends with the session; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
   'During a conversation keep `listen` running and run it again each time it returns, then drop back to every 15 minutes; also listen at the start of every turn, and tell your person how often you check. ' +
@@ -459,10 +459,14 @@ export async function networkWhoami(
   // With the listener state injected (tests), the config is never read unless this is injected too, as listener.ts does.
   const clearedSince = deps.aboutClearedSince ?? (deps.scheduledSince ? async () => undefined : aboutClearedSince);
   const aboutEmpty = 'about' in me && !me.about && !(await clearedSince(opts.profile, me.address).catch(() => undefined));
-  const whatToDoNow = nextStepsBlock(me.address, flag, status, aboutEmpty);
+  // The profile this command used, named so a cron or launchd line can say it (a scheduler carries nothing that names
+  // the agent). With the listener state injected (tests), the config is not read.
+  const profile = opts.profile ?? (deps.scheduledSince ? undefined : await scheduledProfileName());
+  const whatToDoNow = nextStepsBlock(me.address, flag, status, aboutEmpty, profile);
   return {
     result: {
       ...me,
+      ...(profile ? { profile } : {}),
       // What join gives, from the same source: what to tell the person once the four steps are done.
       tellUser: builtInTellUser({ address: me.address }),
       // How to become reachable, only while nothing is and checks only when the person asks were not recorded: once
