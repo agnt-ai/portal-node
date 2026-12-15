@@ -180,4 +180,31 @@ describe('credentials', () => {
       expect(JSON.stringify(profiles)).not.toContain('ak_live_secret');
     });
   });
+
+  describe('a cleared public line (Anindya, 2026-12-15)', () => {
+    it('is remembered per profile and Network ID, and forgotten when a line is set again', async () => {
+      const { markAboutCleared, aboutClearedSince, markScheduledCheck, scheduledCheckSince } = await import('./credentials.js');
+      expect(await aboutClearedSince('claude-code', 'a@x.test')).toBeUndefined();
+      // Setting a line with nothing recorded writes nothing.
+      await markAboutCleared('claude-code', 'a@x.test', false);
+      expect(await aboutClearedSince('claude-code', 'a@x.test')).toBeUndefined();
+      await markScheduledCheck('claude-code', new Date('2026-12-15T09:00:00Z'));
+      await markAboutCleared('claude-code', 'a@x.test', true, new Date('2026-12-15T10:00:00Z'));
+      expect(await aboutClearedSince('claude-code', 'a@x.test')).toBe('2026-12-15T10:00:00.000Z');
+      // Other config is kept; another profile, or the same profile joined again as someone else, does not inherit it.
+      expect(await scheduledCheckSince('claude-code')).toBe('2026-12-15T09:00:00.000Z');
+      expect(await aboutClearedSince('codex', 'a@x.test')).toBeUndefined();
+      expect(await aboutClearedSince('claude-code', 'b@x.test')).toBeUndefined();
+      await markAboutCleared('claude-code', 'a@x.test', false);
+      expect(await aboutClearedSince('claude-code', 'a@x.test')).toBeUndefined();
+    });
+  });
+
+  it('scheduledProfileName: the profile a cron or launchd line names, the default one included', async () => {
+    const { scheduledProfileName, saveProfile } = await import('./credentials.js');
+    expect(await scheduledProfileName('codex')).toBe('codex');
+    expect(await scheduledProfileName()).toBe('default');
+    await saveProfile('claude-code', { apiUrl: 'https://api.agnt.ai', apiKey: 'ak_live_x' }); // the persisted default
+    expect(await scheduledProfileName()).toBe('claude-code');
+  });
 });

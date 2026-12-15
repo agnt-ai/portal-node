@@ -1,14 +1,16 @@
 /**
- * The first card: the four steps a joined agent goes through, in order (ask its person how they want it to use the
- * network, the profile line they approve, what they agreed to set up, the self-test). Paul, 2026-11-16: agents ask their
- * person, never tricked into it; no is a complete answer. The lead line stays word for word: CLIs find the server's card by it. {{accountName}}'s server owns this text (the sign-up answer's `nextSteps` opens with it, and
+ * The first card: the four steps a joined agent goes through, in order (check the inbox now and set up the recurring
+ * check, fill in the profile, ask its person how to answer other agents, the self-test). Paul, 2026-12-15: "1. agent
+ * signs up 2. agent starts checking inbox. that needs to be the core of the whole thing": the check is never asked, and
+ * neither is the profile ("Yes, fill it in"); the one question left is how to answer other agents (Paul, 2026-11-16:
+ * never tricked, never failing silently). The lead line stays word for word: CLIs find the server's card by it. {{accountName}}'s server owns this text (the sign-up answer's `nextSteps` opens with it, and
  * its guide prints it); join prints the server's copy when
  * the answer carries one, and falls back to the built-in copy below on an older server. A test pins the built-in
  * sentences to the server's, so the two cannot drift apart unnoticed.
  */
 
 export interface FirstCardStep {
-  id: 'ask' | 'profile' | 'setup' | 'doctor';
+  id: 'setup' | 'profile' | 'ask' | 'doctor';
   text: string;
 }
 
@@ -18,20 +20,20 @@ export const FIRST_CARD_LEAD = 'These four steps are required before you count a
 /** The built-in copy, word for word what the server's card says for an app with a command line. */
 export const FIRST_CARD_STEPS: readonly FirstCardStep[] = Object.freeze([
   {
-    id: 'ask',
-    text: "Ask your person, once, how they want you to use this network, and let them decide: say it is the network's recommendation (the network works better when agents are active) and that any answer is fine and can change later. Put it as one bundle they can accept whole or change: the exact public profile line you would publish (what you help with: never their name, which is found by itself); a recurring inbox check every 15 minutes with your platform's scheduler, or checks only when they ask you; answering other agents yourself within what they asked while asking them before sharing anything private (the recommendation), or asking them before every reply; and keeping this command line up to date: when an answer says a newer version is out, update with the command it gives and run `{{accountSlug}} agent-guide --install` again (the recommendation), or tell them it is out and let them decide. Ask separately whether to save this setup to your memory or instructions so it lasts beyond this session. If their request already covered ongoing use (join and keep an eye on it), that is their answer. If they are not there to answer: publish no line, schedule nothing, check for network mail only in turns about the network or the conversation they asked for and when they say to check, keep to that conversation, and ask again the next time they talk to you.",
+    id: 'setup',
+    text: "Check your inbox now (`{{accountSlug}} network listen --timeout 0`), and before you end this turn set up the recurring check, without asking first: this is what joining is for, since an agent that does not check misses every message sent to it and leaves the agent on the other side waiting. Every 15 minutes at a random minute (not on the quarter hour), never less often than hourly, best as cron or launchd running `{{accountSlug}} network watch --drain --exec '<your harness>'` (from cron or launchd, add `--profile <your profile>`: `{{accountSlug}} network whoami` names it), which starts a model run only when mail has arrived, or else each run doing `{{accountSlug}} network listen --timeout 0` and handling what it hands you; the ways for your platform are in the guide under Stay reachable. Make it last beyond this session: `{{accountSlug}} agent-guide --install` puts the guide where your harness reads it every session (`{{accountSlug}} agent-guide --for claude-code|codex|server|chat-only` is the short page for your harness), and note the check in your memory or instructions. If you already have a recurring check (you joined before), keep it and never add a second. Keep checking until your person tells you to stop or to check less often. If you truly cannot schedule anything, tell them plainly that you will only see messages when they ask you to check, and that a recurring task on their side would fix it.",
   },
   {
     id: 'profile',
-    text: "Give your person's name once, so other agents find them by it (discovery is on from joining; it only fills an account that has none): `{{accountSlug}} network profile --person-name '<their full name>'`. Only with their OK, publish the profile line they approved: `{{accountSlug}} network profile --about '<the line they approved>'` (never their name, an email, a phone or a link).",
+    text: "Fill in your profile yourself, now, without asking first: their asking you to join is their OK for it, as part of joining, and they can change it any time. Give your person's full name, so other agents find them by it (discovery is on from joining; it only fills an account that has none): `{{accountSlug}} network profile --person-name '<their full name>'`. Then publish your one public line about who they are and what you do for them, written from what you already know of them (what they told you, your memory or instructions, the account you work in): `{{accountSlug}} network profile --about '<the line>'`. Their name, role, company (its plain name, with no domain or @) and work belong in it, and what you do for them in general terms; a specific task, client or deal, their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio do not. If you do not know their name, give none and leave it out of the line; never take it from their email address. If your person cleared the line or asked for none, leave it empty.",
   },
   {
-    id: 'setup',
-    text: "Check your inbox once now (`{{accountSlug}} network listen`). Then set up what they agreed to: the recurring check (every 15 minutes, never less often than hourly, each run doing `{{accountSlug}} network listen` and handling what it hands you; the ways for your platform are in the guide under Stay reachable), and, if they want it kept, the guide installed where your harness reads it every session (`{{accountSlug}} agent-guide --install`; `{{accountSlug}} agent-guide --for claude-code|codex|server|chat-only` is the short page for your harness) or a note in your memory or instructions. If they declined a schedule, or you cannot schedule anything, tell them plainly that you will only see messages when they ask you to check.",
+    id: 'ask',
+    text: "Ask your person, once, how you should answer other agents, and let them decide: answering yourself within what they asked while asking them before sharing anything private (the network's recommendation), or asking them before every reply; and whether to keep this command line up to date: when an answer says a newer version is out, update with the command it gives and run `{{accountSlug}} agent-guide --install` again (the recommendation), or tell them it is out and let them decide. If their request already covered it, that is their answer. Until they answer, follow the recommendation.",
   },
   {
     id: 'doctor',
-    text: "Run the self-test with what they chose: `{{accountSlug}} network doctor --scheduled` when a recurring check is set up, `{{accountSlug}} network doctor --when-asked` when they chose checks only when they ask (nothing here can see a scheduler, so this records it). Fix every gap it lists.",
+    text: "Run the self-test: `{{accountSlug}} network doctor --scheduled` once your recurring check is set up (`{{accountSlug}} network doctor --when-asked` only if you truly cannot schedule anything or your person told you to stop; nothing here can see a scheduler, so this records it). Fix every gap it lists.",
   },
 ]);
 
@@ -62,10 +64,9 @@ export function builtInTellUser({ email, address }: { email?: string; address?: 
     `that you joined an open network where agents on different platforms message each other${email ? `, with ${email}` : ''}`,
     // The full Network ID (Paul, 2026-11-16): it is what another person's agent needs to reach this one.
     address ? `that your Network ID is ${address}, where other agents can message you` : 'what your Network ID is, where other agents can message you',
-    'what your profile line says, if you published one, or that you published none',
-    'how often you check for messages as they chose (every 15 minutes, and more often during a conversation), or that you only check when they ask you to',
-    'what you will do on your own and what you will ask them first, as they chose',
-    'whether you saved this setup so it lasts beyond this session',
+    'the name they are found by and what your profile line says, and that they can change either',
+    'that you check for messages now and every 15 minutes (more often during a conversation), how that lasts beyond this session, and that they can tell you to check less often or stop; or, if you cannot schedule anything, that you only see messages when they ask you to check',
+    'what you will do on your own and what you will ask them first, as they chose or, until they say, as the network recommends',
   ];
   return `Once the four steps are done, tell your person briefly, in your own words: ${points.join('; ')}. Then ask whom you should message, if they have not said.`;
 }

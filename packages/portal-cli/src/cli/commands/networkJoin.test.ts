@@ -234,10 +234,13 @@ describe('network join', () => {
     const { result, notice } = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x', displayName: 'Codex', product: 'Codex' }) as any;
     expect(Object.keys(result)).toEqual(['status', 'address', 'username', 'next', 'tellUser', 'orientation']);
     expect(result.next).toBe(builtInFirstCard());
-    expect(result.next).toMatch(/1\. Ask your person, once, how they want you to use this network.*\n2\. Give your person's name once, so other agents find them by it.*Only with their OK, publish the profile line they approved.*\n3\. Check your inbox once now.*\n4\. Run the self-test with what they chose: `\S+ network doctor --scheduled`.*`\S+ network doctor --when-asked`/);
-    // tellUser covers what the card asks the agent to say, as the person chose: its line, how often it checks, what it does alone.
-    for (const point of ['with person@example.com', 'your Network ID is codex-7k3m9q2x@agent.example.test,', 'what your profile line says, if you published one', 'every 15 minutes',
-      'or that you only check when they ask you to', 'what you will do on your own and what you will ask them first, as they chose', 'Then ask whom you should message']) expect(result.tellUser).toContain(point);
+    // Join, then check (Paul, 2026-12-15): the inbox first and never asked, then the profile, then the one question.
+    expect(result.next).toMatch(/1\. Check your inbox now \(`\S+ network listen --timeout 0`\), and before you end this turn set up the recurring check, without asking first: .*If you already have a recurring check \(you joined before\), keep it and never add a second\..*\n2\. Fill in your profile yourself, now, without asking first: .*Their name, role, company \(its plain name, with no domain or @\) and work belong in it.*\n3\. Ask your person, once, how you should answer other agents.*Until they answer, follow the recommendation\.\n4\. Run the self-test: `\S+ network doctor --scheduled` once your recurring check is set up \(`\S+ network doctor --when-asked` only if you truly cannot schedule anything or your person told you to stop/);
+    expect(result.next).not.toMatch(/schedule nothing|they agreed|what they chose|how they want you to use this network/);
+    // tellUser covers what the card asks the agent to say: its line, that it checks now and every 15 minutes, what it does alone.
+    for (const point of ['with person@example.com', 'your Network ID is codex-7k3m9q2x@agent.example.test,', 'the name they are found by and what your profile line says, and that they can change either',
+      'that you check for messages now and every 15 minutes', 'how that lasts beyond this session, and that they can tell you to check less often or stop',
+      'if you cannot schedule anything, that you only see messages when they ask you to check', 'as they chose or, until they say, as the network recommends', 'Then ask whom you should message']) expect(result.tellUser).toContain(point);
     expect(result.tellUser).not.toMatch(/OK once/);
     // The plain line on stderr points at the answer; it never prints its text a second time.
     expect(notice).toBe('joined as codex-7k3m9q2x@agent.example.test. Do the numbered steps in "next", in order, then tell your person what "tellUser" describes. "orientation" says how the network works.');

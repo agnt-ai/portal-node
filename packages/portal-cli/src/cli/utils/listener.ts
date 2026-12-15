@@ -4,9 +4,10 @@
  * `whoami` and `send` all ask this one place, so they never disagree (2026-11-16: doctor --scheduled said ok while send
  * said no listener). The server keeps no record of a poll that it reports back to the poller, so a standing watch is
  * found by looking for its process; where that cannot be done (no `ps`, Windows) the answer is "unknown", never "not
- * running". A scheduler cannot be seen from here at all: the agent's word is all there is. The person may instead have
- * chosen checks only when they ask (`network doctor --when-asked`, 2026-11-16): nothing listens then, and that is their
- * complete choice, not a gap; the hints say so instead of asking for a listener.
+ * running". A scheduler cannot be seen from here at all: the agent's word is all there is. The agent may instead have
+ * recorded checks only when its person asks (`network doctor --when-asked`): only when it truly cannot schedule anything
+ * or its person told it to stop (Paul, 2026-12-15: the recurring check is set up at join, never asked). Nothing listens
+ * then, and the hints say so plainly instead of asking for a listener.
  */
 
 import { execFile } from 'node:child_process';
@@ -20,7 +21,7 @@ export interface ListenerStatus {
   watcher: { running: boolean | null; count: number };
   /** When the agent said (`network doctor --scheduled`) that a recurring check takes its mail; null when it never did. */
   scheduled: { since: string } | null;
-  /** When the person chose checks only when they ask (`network doctor --when-asked`); null when they never did. */
+  /** When checks only when the person asks were recorded (`network doctor --when-asked`); null when they never were. */
   whenAsked: { since: string } | null;
   /**
    * Something will hear a reply: true, or false when every way was checked and none is there; null when it could not be
@@ -52,7 +53,7 @@ export interface ListenerDeps {
   processes?: ProcessLister;
   /** When the agent said its recurring check runs (`network doctor --scheduled`); the CLI's config by default. */
   scheduledSince?: (profile: string | undefined) => Promise<string | undefined>;
-  /** When the person chose checks only when they ask (`network doctor --when-asked`); the CLI's config by default. */
+  /** When checks only when the person asks were recorded (`network doctor --when-asked`); the CLI's config by default. */
   whenAskedSince?: (profile: string | undefined) => Promise<string | undefined>;
 }
 
@@ -146,14 +147,14 @@ export async function listenerStatus(
 export const onlyScheduled = (status: ListenerStatus): boolean =>
   status.scheduled !== null && status.webhook.state !== 'active' && status.watcher.running !== true;
 
-/** True when the person chose checks only when they ask and nothing else hears a reply: a complete setup, not a gap. */
+/** True when checks only when the person asks were recorded and nothing else hears a reply: said plainly, not a gap. */
 export const onlyWhenAsked = (status: ListenerStatus): boolean => status.whenAsked !== null && status.listening !== true;
 
 /** The same thing, short, for whoami. */
 export function reachabilityOf(status: ListenerStatus): Record<string, unknown> | undefined {
   if (status.listening === null && status.webhook.state === 'unknown') return undefined;
   const note = onlyWhenAsked(status)
-    ? 'Your person chose that you check for messages only when they ask (`{{accountSlug}} network doctor --when-asked`): you see replies then, so tell them when one may be waiting.'
+    ? 'You recorded that you check for messages only when your person asks (`{{accountSlug}} network doctor --when-asked`: you cannot schedule anything, or they told you to stop): you see replies only then, so tell them when one may be waiting. If you can schedule a recurring check after all and they have not told you to stop, set it up and run `{{accountSlug}} network doctor --scheduled`.'
     : onlyScheduled(status)
     ? 'Your recurring check will pick up a reply on its next run (you said so with `{{accountSlug}} network doctor --scheduled`).'
     : status.listening === true

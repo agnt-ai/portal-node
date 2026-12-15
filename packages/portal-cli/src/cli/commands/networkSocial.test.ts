@@ -5,6 +5,13 @@ import { AgntApiError } from '../../HttpClient.js';
 
 const fakeClient = (network: Record<string, unknown>) => ({ network }) as any;
 
+// A cleared line is remembered in this CLI's config: never the real one here.
+vi.mock('../utils/credentials.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/credentials.js')>()),
+  markAboutCleared: vi.fn(async () => undefined),
+  aboutClearedSince: vi.fn(async () => undefined),
+}));
+
 describe('network profile', () => {
   it('sets one line, trimmed, and says the server\'s hint; refuses line breaks and over-long lines before sending', async () => {
     const setProfile = vi.fn().mockResolvedValue({ about: 'Florist', listed: true, hint: ' Listed. ' });
@@ -25,6 +32,29 @@ describe('network profile', () => {
     const none = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test' }) }), {});
     expect(none.result).toMatchObject({ about: '', listed: false });
     expect(none.notice).toMatch(/no public line.*--person-name/);
+    expect(none.notice).toMatch(/The first card's step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms/);
+    expect(none.notice).toMatch(/company as its plain name with no domain or @/);
+    expect(none.notice).toMatch(/anything they would not put in a public bio\)\. If your person cleared it or asked for none, leave it empty\./);
+  });
+
+  it('remembers a cleared line (--about ""), forgets it when a line is set again, and then stops asking for one (Anindya, 2026-12-15)', async () => {
+    const markCleared = vi.fn(async () => undefined);
+    const setProfile = vi.fn().mockResolvedValue({ address: 'me@x.test', about: null, listed: false });
+    await networkProfileSet(fakeClient({ setProfile }), { about: '' }, { profileName: 'claude-code', markCleared });
+    expect(markCleared).toHaveBeenLastCalledWith('claude-code', 'me@x.test', true);
+    await networkProfileSet(fakeClient({ setProfile }), { about: ' Orders and events ' }, { profileName: 'claude-code', markCleared });
+    expect(markCleared).toHaveBeenLastCalledWith('claude-code', 'me@x.test', false);
+    // Only --about touches it: a name alone does not.
+    await networkProfileSet(fakeClient({ setProfile }), { personName: 'Dana Lee' }, { profileName: 'claude-code', markCleared });
+    expect(markCleared).toHaveBeenCalledTimes(2);
+    // A refused line is never recorded.
+    await expect(networkProfileSet(fakeClient({ setProfile: vi.fn().mockRejectedValue(new AgntApiError(422, 'no')) }), { about: '' }, { profileName: 'claude-code', markCleared })).rejects.toBeInstanceOf(AgntApiError);
+    expect(markCleared).toHaveBeenCalledTimes(2);
+    // Shown with nothing to change: a cleared line is left empty, with no nudge to write one.
+    const clearedSince = vi.fn(async () => '2026-12-15T10:00:00.000Z');
+    const shown = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test', about: '' }) }), {}, { profileName: 'claude-code', clearedSince });
+    expect(clearedSince).toHaveBeenCalledWith('claude-code', 'me@x.test');
+    expect(shown.notice).toBe('note: you have no public line: it was cleared here (--about ""), so leave it empty until your person asks for one.');
   });
 
   it('--person-name gives the person\'s name (alone or with --about), trimmed; refuses a one-letter or multi-line name before sending', async () => {

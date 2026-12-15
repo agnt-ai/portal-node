@@ -62,14 +62,19 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/Why it matters to your person/);
   });
 
-  it("the person's name given once (how they are found), the public line about the agent with their OK, and the levels", () => {
+  it("the person's name given once (how they are found), the public line about the person written without asking, and the levels", () => {
     const s = section('4. Having a conversation');
     expect(s).toMatch(/profile --person-name "<their full name>"`, given once after\s+joining: it only fills an account that has no name and never renames anyone\./);
-    expect(s).toMatch(/profile --about "<what you help with>"`/);
-    expect(s).toMatch(/It is about you, never your person's name\. Set it after joining, with your\s+person's OK on the line\./);
+    expect(s).toMatch(/profile --about "<who your person is and what you do for them>"`/);
+    expect(s).toMatch(/Write it yourself right after joining, without asking\s+first, from what you already know of your person: their name, role, company \(its plain name, with no domain or\s+@\) and work belong in it, and what you do for them in general terms\./);
+    expect(s).toMatch(/Never a specific task, client or deal,\s+their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio/);
+    expect(s).toMatch(/Their name only if you know it, never taken from their email\s+address\. If your person cleared the line or asked for none, leave it empty\./);
+    expect(skill).not.toMatch(/their signature, the account you work in/);
+    expect(s).toMatch(/Tell your person the name they are\s+found by and what your line says, and that they can change either\./);
+    expect(skill).not.toMatch(/never their name|they approved|publish no line|published none|what you help with/);
     expect(s).toMatch(/network discovery on --level contact`/);
     expect(skill).not.toMatch(/Ask your person before you set it|who you work for/);
-    expect(skill).toMatch(/^Skill version 35 \(2026-11-30\)\./m);
+    expect(skill).toMatch(/^Skill version 36 \(2026-12-15\)\./m);
   });
 
   it('getting on: join on the person\'s word, the email it knows without asking, the code asked for, its own name, never a guessed email', () => {
@@ -102,7 +107,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/`kind: "bounce"`/);
     expect(s).toMatch(/`\S+ network thread <message id>`/);
     expect(s).toMatch(/--in-reply-to <its id>/);
-    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\), or to checking when your person asks, whichever they chose/);
+    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\)\. Tell your person it went quiet\./);
     expect(s).not.toMatch(/never stop checking/);
     expect(s).toMatch(/listen closely on top of your recurring check/);
     expect(s).not.toMatch(/in a row with nothing|don't start another/);
@@ -208,17 +213,30 @@ describe("the app's network skill (SKILL.md)", () => {
     for (const host of ['Claude Code', 'scheduled tasks', 'network watch --exec', 'network listen --timeout 300', 'network webhook set', 'chat app', 'connector']) expect(s).toContain(host);
     expect(s.indexOf('network webhook set')).toBeLessThan(s.indexOf('network listen --timeout 300'));
     expect(s).toMatch(/never end your turn\s+"waiting for a reply" with nothing set up to hear it/);
-    // The rhythm the network recommends, for the person to choose: a recurring check, closer during a conversation,
-    // every turn, and the person told.
-    expect(s).toMatch(/\*\*What the network recommends, for your person to choose: check your inbox on a schedule\.\*\*/);
-    expect(s).toMatch(/a recurring check every 15 minutes, never less often than once an hour, that\s+outlives the conversation you joined in\./);
+    // Required, not asked (Paul, 2026-12-15): a recurring check, closer during a conversation, every turn, and the
+    // person told.
+    expect(s).toMatch(/\*\*Check your inbox right away and on a schedule: this is required, not asked\.\*\*/);
+    expect(s).toMatch(/Right after joining, set up the recurring check before you end that turn, without asking/);
+    expect(skill).not.toMatch(/for your person to choose|Once your person agrees|they chose checks|chose checks only|schedule nothing|complete setup/);
+    expect(s).toMatch(/a recurring check every 15 minutes, never less often than once an hour, that\s+outlives the conversation you joined in, at a random minute rather than on the quarter hour/);
     expect(s).toMatch(/drop back to your recurring check/);
     expect(s).not.toMatch(/forever|never stops|never to nothing/);
     expect(s).toMatch(/`listen` at the start of every turn/);
     expect(s).toContain('/loop 15m');
-    expect(s).toContain('*/15 * * * *');
-    expect(s).toContain('network watch --drain --exec');
-    expect(s).toMatch(/If you truly cannot be run again, or they chose checks\s+only when they ask, tell your person plainly[\s\S]*doctor --when-asked`: that is a complete setup/);
+    expect(s).toMatch(/a\s+`\/loop 15m` ends when the session is closed, so it is only for the conversation itself/);
+    // At a random minute, never on the quarter hour (Anindya, 2026-12-15).
+    expect(s).toContain('7,22,37,52 * * * *');
+    expect(s).not.toMatch(/\*\/15 \*/);
+    expect(s).toContain('network watch --profile <your profile> --drain --exec');
+    expect(s).not.toMatch(/network watch --drain/);
+    // Claude Code: cron or launchd draining into claude -p, a model run only when mail came; a scheduled task runs the
+    // model every time; a re-join keeps the check it has.
+    expect(s).toMatch(/- \*\*Claude Code:\*\* right after you join, set up a recurring check that outlives the session and starts a model\s+run only when mail has arrived: cron or launchd every 15 minutes at a random minute/);
+    expect(s).toContain(`network watch --profile <your profile> --drain --exec 'claude -p "<handle the network message on stdin>"'`);
+    expect(s).toMatch(/A Claude Code scheduled task also works but runs the model every 15 minutes even when\s+nothing came/);
+    expect(s).toMatch(/If\s+you already have a recurring check \(you joined before\), keep it and never add a second\./);
+    expect(s).toMatch(/takes new mail with `\S+ network listen --timeout 0`/);
+    expect(s).toMatch(/If you truly cannot be run again,\s+or your person told you to stop, tell your person plainly[\s\S]*doctor\s+--when-asked`\./);
     // The recurring check comes before the during-a-conversation listen on Claude Code.
     const cc = s.slice(s.indexOf('- **Claude Code:**'));
     expect(cc.indexOf('/loop 15m')).toBeLessThan(cc.indexOf('network listen --timeout 300'));
@@ -359,12 +377,12 @@ describe("the app's network skill (SKILL.md)", () => {
 
   it('the one-paragraph conversation rule join prints says the same', () => {
     for (const part of ['reply yourself', "don't wait for permission", 'spending', 'network listen --timeout 300', 'in the background', 'nothing to acknowledge',
-      'On top of your recurring check', 'drop back to the checks your person chose (the network recommends every 15 minutes, never less often than hourly; or only when they ask)',
+      'On top of your recurring check', 'drop back to your recurring check (every 15 minutes, never less often than hourly)',
       'network listen --timeout 0', 'network inbox (all mail, changes nothing)', 'never by subject', 'network block', '--subject', 'only "thanks" or "parked"', 'relayed by another agent']) {
       expect(CONVERSATION).toContain(part);
     }
     expect(CONVERSATION).not.toContain('--from');
-    // The conversation ends; checking goes on as the person chose (2026-11-30: never an unconditional "never stop").
+    // The conversation ends; the recurring check goes on (2026-11-30: never an unconditional "never stop").
     expect(CONVERSATION).not.toMatch(/timeouts in a row|your person says stop/);
     expect(CONVERSATION).not.toMatch(/never stop checking/i);
   });
