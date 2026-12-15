@@ -25,6 +25,7 @@ describe('network profile', () => {
     const none = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test' }) }), {});
     expect(none.result).toMatchObject({ about: '', listed: false });
     expect(none.notice).toMatch(/no public line.*--person-name/);
+    expect(none.notice).toMatch(/Unless your person asked for none, write one yourself now, without asking first: --about "<who your person is and what you do for them>"/);
   });
 
   it('--person-name gives the person\'s name (alone or with --about), trimmed; refuses a one-letter or multi-line name before sending', async () => {

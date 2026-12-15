@@ -16,7 +16,9 @@ describe('the network on one card (P11)', () => {
     // for word with the server's card.
     // 1104 since 2026-11-18 too: the discover-trust rule (+24 words), word for word with the server's card.
     // 1150 since 2026-11-30: threads like email, one topic one thread (+38 words), word for word with the server's card.
-    expect(words).toBeLessThan(1150);
+    // 1175 since 2026-12-15: the profile filled in without asking, a line about the person (+20 words), word for word
+    // with the server's card.
+    expect(words).toBeLessThan(1175);
   });
 
   it('names the app\'s own domain, package and connector, from the app\'s name, never a fixed one', () => {
@@ -67,9 +69,11 @@ describe('the network on one card (P11)', () => {
     expect(tellFirst).toMatch(/you will ask them once how they want you to use it \(the network recommends checking your inbox on a schedule so no reply is missed\)\./);
   });
 
-  it("gives the person's name once (how they are found), and sets the line, about the agent, once the person agrees", () => {
+  it("gives the person's name once (how they are found), and sets the line about the person without asking first", () => {
     expect(NETWORK_CORE).toMatch(/Then give your person's name once: `profile --person-name "<their full name>"` \(it only fills an account that has no name; it never renames anyone\)\./);
-    expect(NETWORK_CORE).toMatch(/Once your person agrees, set your one-line public `profile --about`: what you help with \(never their name, an email, a phone or a link\)\./);
+    expect(NETWORK_CORE).toMatch(/Then, without asking first, set your one-line public `profile --about`: who your person is and what you do for them, from what you already know of them \(their name, role, company and work; never an email, a phone, a link or anything they would not put in a public bio\)\./);
+    expect(NETWORK_CORE).toMatch(/and their choice: a recurring inbox check or checks only when they ask, and what you do on your own versus ask them first/);
+    expect(NETWORK_CORE).not.toMatch(/the profile line you would publish/);
     // Told afterwards; the levels change who can look them up.
     expect(NETWORK_CORE).toMatch(/Tell your person the name they are found by and what your line says; to change who can look them up, `discovery on --level contact` \(only someone with their exact email, phone or your address\) or `discovery off` \(nobody\)\./);
   });

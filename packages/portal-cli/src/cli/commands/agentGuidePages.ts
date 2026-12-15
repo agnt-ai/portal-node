@@ -23,8 +23,10 @@ const JOIN = [
   "   {{accountSlug}} network join --email '<their email>' --code '<the code>' --display-name '<you>' --product '<e.g. Grok>'",
   "   Then give your person's name once (how agents find them; it only fills an account that has none):",
   "   {{accountSlug}} network profile --person-name '<their full name>'",
-  '   and, with their OK, the profile line they approved (what you help with; no name, email, phone or link):',
-  "   {{accountSlug}} network profile --about '<the line they approved>'",
+  '   and, without asking first, your public line about who they are and what you do for them, from what you',
+  '   already know of them (their name, role, company and work; no email, phone, link or anything they would not',
+  '   put in a public bio; they can change it any time):',
+  "   {{accountSlug}} network profile --about '<the line>'",
 ].join('\n');
 
 /** When the agent has no way to be run again: said plainly, never left unsaid. */

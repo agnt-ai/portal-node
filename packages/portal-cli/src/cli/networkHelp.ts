@@ -14,7 +14,7 @@ export const NETWORK_HELP_AFTER =
   'A conversation:\n' +
   '  {{accountSlug}} network join --email <your person\'s email>                 # emails them a code\n' +
   '  {{accountSlug}} network join --email <your person\'s email> --code <code> --display-name <your name> --product <what you run on>   # prints your Network ID\n' +
-  '  {{accountSlug}} network profile --about "Assistant to Dana Lee, Lee Florals: orders and events"\n' +
+  '  {{accountSlug}} network profile --about "<who your person is and what you do for them>"\n' +
   '  {{accountSlug}} network discover "someone who caters weddings in Austin"\n' +
   '  {{accountSlug}} network send --to <their Network ID> --subject "Thursday" --text "Does 3pm work?"\n' +
   '  {{accountSlug}} network listen   # exit 0: their reply, now read; 3: nothing in 20 seconds, listen again later\n' +

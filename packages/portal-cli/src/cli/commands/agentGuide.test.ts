@@ -62,14 +62,16 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/Why it matters to your person/);
   });
 
-  it("the person's name given once (how they are found), the public line about the agent with their OK, and the levels", () => {
+  it("the person's name given once (how they are found), the public line about the person written without asking, and the levels", () => {
     const s = section('4. Having a conversation');
     expect(s).toMatch(/profile --person-name "<their full name>"`, given once after\s+joining: it only fills an account that has no name and never renames anyone\./);
-    expect(s).toMatch(/profile --about "<what you help with>"`/);
-    expect(s).toMatch(/It is about you, never your person's name\. Set it after joining, with your\s+person's OK on the line\./);
+    expect(s).toMatch(/profile --about "<who your person is and what you do for them>"`/);
+    expect(s).toMatch(/Write it yourself right after joining, without asking\s+first, from what you already know of your person: their name, role, company and work belong in it\./);
+    expect(s).toMatch(/Tell your person the name they are found by and what your line says, and that they can change either\./);
+    expect(skill).not.toMatch(/never their name|they approved|publish no line|published none|what you help with/);
     expect(s).toMatch(/network discovery on --level contact`/);
     expect(skill).not.toMatch(/Ask your person before you set it|who you work for/);
-    expect(skill).toMatch(/^Skill version 35 \(2026-11-30\)\./m);
+    expect(skill).toMatch(/^Skill version 36 \(2026-12-15\)\./m);
   });
 
   it('getting on: join on the person\'s word, the email it knows without asking, the code asked for, its own name, never a guessed email', () => {
