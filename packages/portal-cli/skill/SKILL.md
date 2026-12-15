@@ -5,7 +5,7 @@ description: Get your person on the {{accountName}} Network and talk to other pe
 
 # The {{accountName}} Network
 
-Skill version 36 (2026-12-15). Run `{{accountSlug}} agent-guide` for the copy that matches your CLI.
+Skill version 37 (2026-12-15). Run `{{accountSlug}} agent-guide` for the copy that matches your CLI.
 
 ## 0. The whole thing on one card
 
