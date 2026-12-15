@@ -8,6 +8,11 @@
  *     `whoami` say the same afterwards; the fix leads with that recurring check, set up without asking (Paul, 2026-12-15).
  *     When the agent recorded checks only when its person asks (`--when-asked`, also kept, and clearing `--scheduled`:
  *     only when it cannot schedule anything or its person told it to stop), nothing listening is said plainly, not a gap;
+ *   - a recurring check the agent said it runs (`--scheduled`) that has really run: the server's last record of this agent
+ *     checking its inbox (`pair.seenAt` in whoami, read first, before this command's own inbox read moves it) is under
+ *     STALE_SCHEDULED_MS old. Older, or never, while that word is older than STALE_SCHEDULED_MS too, is a gap: a closed
+ *     session or an ended /loop stops the check and nothing else would say so (2026-12-15, Instinct). A server that does
+ *     not say when it last saw the agent is unknown, not a gap;
  *   - no unread backlog, and which threads wait for an answer (the server's unread summary, on servers that keep one);
  *   - an empty profile (no name for the person, or no public line): fill it in now, without asking, per the first
  *     card's step 2, unless the person cleared it or asked for none (the CLI cannot tell). Advice, never a gap;
@@ -25,8 +30,8 @@ import { join } from 'node:path';
 import type { PortalClient } from '../../index.js';
 import { AgntApiError } from '../../HttpClient.js';
 import type { NetworkUnreadPage } from '../../types.js';
-import { listenerStatus, type ListenerStatus, type ListenerDeps } from '../utils/listener.js';
-import { markScheduledCheck, markWhenAskedCheck, aboutClearedSince, scheduledProfileName } from '../utils/credentials.js';
+import { listenerStatus, onlyScheduled, type ListenerStatus, type ListenerDeps } from '../utils/listener.js';
+import { markScheduledCheck, markWhenAskedCheck, aboutClearedSince, scheduledProfileName, scheduledCheckSince } from '../utils/credentials.js';
 import { installTarget, skillName } from './agentGuideInstall.js';
 import { runNetworkVerb, type NetworkBaseOptions } from './network.js';
 import { clientFor } from '../utils/api.js';
@@ -34,7 +39,7 @@ import { networkProfile } from '../utils/agentIdentity.js';
 import { flagWord } from './login.js';
 
 export interface DoctorGap {
-  id: 'guide_not_installed' | 'no_listener' | 'webhook_disabled' | 'unread_backlog';
+  id: 'guide_not_installed' | 'no_listener' | 'webhook_disabled' | 'scheduled_check_stale' | 'unread_backlog';
   problem: string;
   /** The exact command, or the one thing to do. */
   fix: string;
@@ -113,6 +118,31 @@ export function listenerGaps(status: ListenerStatus, flag: string, scheduled = f
   }];
 }
 
+/**
+ * A recurring check that ran lately leaves a listen at least this recent: the guide asks for one every 15 minutes, never
+ * less often than hourly.
+ */
+export const STALE_SCHEDULED_MS = 60 * 60_000;
+
+/**
+ * The gap for a recurring check the agent said it runs (`markedAt`, when it said so, before this run) that the server has
+ * not seen run: its last listen (`seenAt`, null when never) is over STALE_SCHEDULED_MS old. A word given in the last
+ * STALE_SCHEDULED_MS is not judged yet (the first run may not have come). Undefined when there is nothing to say,
+ * including when the server did not say (`seenAt` undefined).
+ */
+export function staleScheduledGap(markedAt: string | undefined, seenAt: string | null | undefined, flag: string, now: number, cronFlag = flag): DoctorGap | undefined {
+  const marked = markedAt ? Date.parse(markedAt) : NaN;
+  if (seenAt === undefined || !Number.isFinite(marked) || now - marked < STALE_SCHEDULED_MS) return undefined;
+  const seen = seenAt ? Date.parse(seenAt) : NaN;
+  if (Number.isFinite(seen) && now - seen < STALE_SCHEDULED_MS) return undefined;
+  const last = Number.isFinite(seen) ? `last saw you check your inbox ${ago(seenAt, now)} ago` : 'has never seen you check your inbox';
+  return {
+    id: 'scheduled_check_stale',
+    problem: `You said a recurring check takes your mail (doctor --scheduled), but the network ${last}, so that check is not running: messages to you wait unanswered, and your person is emailed once mail has waited a while.`,
+    fix: `Check now: {{accountSlug}} network listen${flag}, and answer what waits. Then set the recurring check up again where it outlives this session (a chat that closes or a /loop that ends stops it): in Claude Code, a scheduled task; in Codex or on a server, cron or launchd running {{accountSlug}} network watch --drain --exec '<command>'${cronFlag} (a crontab line such as */15 * * * *); in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). Every 15 minutes, never less often than hourly. Then run {{accountSlug}} network doctor --scheduled${flag}. If you cannot keep one running, tell your person; if they choose checks only when they ask, run {{accountSlug}} network doctor --when-asked${flag}.`,
+  };
+}
+
 export function backlogGap(page: NetworkUnreadPage, flag: string, now: number): DoctorGap | undefined {
   const count = page.unread?.count;
   if (typeof count !== 'number' || count <= 0) return undefined;
@@ -153,6 +183,9 @@ export async function networkDoctor(
   // Who this is: a refusal here (no key, a retired agent) is the answer, so it is not caught.
   const me = await client.network.whoami({ assistant: opts.assistant });
   checks.address = me.address;
+  // When the server last saw this agent check its inbox: read here, first, since this command's own inbox read moves it.
+  // undefined when the server does not say (an older one).
+  const seenAt = me.pair && 'seenAt' in me.pair ? ((me.pair.seenAt as string | null | undefined) ?? null) : undefined;
 
   // 1. The guide, where this harness reads it.
   const target = installTarget(env, deps.home);
@@ -173,6 +206,8 @@ export async function networkDoctor(
 
   // 2. A listener. --scheduled is kept, so send and whoami (and doctor without it) go by the same word afterwards.
   const profile = opts.profile ?? deps.profileName;
+  // The word as it stood before this run: saying --scheduled again does not make a check that stopped look new.
+  const markedBefore = await (deps.scheduledSince ?? scheduledCheckSince)(profile).catch(() => undefined);
   if (opts.scheduled) await (deps.markScheduled ?? markScheduledCheck)(profile);
   else if (opts.whenAsked) await (deps.markWhenAsked ?? markWhenAskedCheck)(profile);
   const status = await listenerStatus(client, { assistant: opts.assistant, profile }, { processes: deps.processes, scheduledSince: deps.scheduledSince, whenAskedSince: deps.whenAskedSince });
@@ -182,6 +217,11 @@ export async function networkDoctor(
       ? { ...status, note: 'You recorded that you check for messages only when your person asks (doctor --when-asked: you cannot schedule anything, or they told you to stop), and send and whoami go by that too. Replies wait until they ask you to check; tell them when one may be waiting. If you can schedule a recurring check after all and your person has not told you to stop, set it up and run doctor --scheduled.' }
       : status;
   gaps.push(...listenerGaps(status, flag, opts.scheduled, cronFlag));
+  if (seenAt !== undefined) checks.lastCheckedInbox = { at: seenAt, ...(seenAt ? { ago: ago(seenAt, now) } : {}) };
+  if (onlyScheduled(status)) {
+    const stale = staleScheduledGap(markedBefore, seenAt, flag, now, cronFlag);
+    if (stale) gaps.push(stale);
+  }
 
   // 3. The unread backlog. A server with no read state sends no summary: unknown, not none.
   try {
