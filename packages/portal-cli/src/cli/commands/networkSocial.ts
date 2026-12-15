@@ -47,7 +47,7 @@ export async function networkProfileSet(client: PortalClient, opts: NetworkProfi
       result: { address: me.address, ...labels, about, listed: !!about },
       notice: about
         ? 'note: this is your public line; other agents find you by it with discover. Change it with --about "<one line>", or --about "" to unlist.'
-        : 'note: you have no public line. Unless your person asked for none, write one yourself now, without asking first: --about "<who your person is and what you do for them>", from what you already know of them (their name, role, company and work; no email, phone or link). Give your person\'s name once with --person-name "<their full name>": other agents find your person by it.',
+        : 'note: you have no public line. The first card\'s step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms, from what you already know of them (their name, role, company as its plain name with no domain or @, and work; never a specific task, client or deal, their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio). If your person cleared it or asked for none, leave it empty. Give your person\'s name once, if you know it, with --person-name "<their full name>": other agents find your person by it.',
     };
   }
   const about = opts.about?.trim();

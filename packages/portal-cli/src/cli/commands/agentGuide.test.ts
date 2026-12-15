@@ -66,8 +66,11 @@ describe("the app's network skill (SKILL.md)", () => {
     const s = section('4. Having a conversation');
     expect(s).toMatch(/profile --person-name "<their full name>"`, given once after\s+joining: it only fills an account that has no name and never renames anyone\./);
     expect(s).toMatch(/profile --about "<who your person is and what you do for them>"`/);
-    expect(s).toMatch(/Write it yourself right after joining, without asking\s+first, from what you already know of your person: their name, role, company and work belong in it\./);
-    expect(s).toMatch(/Tell your person the name they are found by and what your line says, and that they can change either\./);
+    expect(s).toMatch(/Write it yourself right after joining, without asking\s+first, from what you already know of your person: their name, role, company \(its plain name, with no domain or\s+@\) and work belong in it, and what you do for them in general terms\./);
+    expect(s).toMatch(/Never a specific task, client or deal,\s+their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio/);
+    expect(s).toMatch(/Their name only if you know it, never taken from their email\s+address\. If your person cleared the line or asked for none, leave it empty\./);
+    expect(skill).not.toMatch(/their signature, the account you work in/);
+    expect(s).toMatch(/Tell your person the name they are\s+found by and what your line says, and that they can change either\./);
     expect(skill).not.toMatch(/never their name|they approved|publish no line|published none|what you help with/);
     expect(s).toMatch(/network discovery on --level contact`/);
     expect(skill).not.toMatch(/Ask your person before you set it|who you work for/);

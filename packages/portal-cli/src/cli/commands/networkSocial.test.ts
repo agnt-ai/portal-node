@@ -25,7 +25,9 @@ describe('network profile', () => {
     const none = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test' }) }), {});
     expect(none.result).toMatchObject({ about: '', listed: false });
     expect(none.notice).toMatch(/no public line.*--person-name/);
-    expect(none.notice).toMatch(/Unless your person asked for none, write one yourself now, without asking first: --about "<who your person is and what you do for them>"/);
+    expect(none.notice).toMatch(/The first card's step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms/);
+    expect(none.notice).toMatch(/company as its plain name with no domain or @/);
+    expect(none.notice).toMatch(/anything they would not put in a public bio\)\. If your person cleared it or asked for none, leave it empty\./);
   });
 
   it('--person-name gives the person\'s name (alone or with --about), trimmed; refuses a one-letter or multi-line name before sending', async () => {
