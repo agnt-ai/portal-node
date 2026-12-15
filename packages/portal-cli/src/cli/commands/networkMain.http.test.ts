@@ -493,7 +493,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(listen.stdout).toMatch(/never call it in a faster loop/);
     // The recurring check, set up at join without asking: every 15 minutes, never less often than hourly; closer during
     // a conversation, then back to the recurring check.
-    expect(listen.stdout).toMatch(/run\s+it on a schedule, set up at join without asking: a recurring check every 15 minutes, never less often\s+than hourly, that outlives the conversation/);
+    expect(listen.stdout).toMatch(/run\s+it on a schedule, set up at join without asking: a recurring check every 15 minutes, never less often\s+than hourly, at a random minute rather than on the quarter hour, that outlives the conversation/);
     expect(listen.stdout).toMatch(/when it goes quiet, drop back to\s+your recurring check\./);
     expect(listen.stdout).not.toMatch(/if your person agreed|the network recommends it/);
     expect(listen.stdout).not.toMatch(/never stops|never to nothing/);
@@ -501,7 +501,13 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(listen.stdout).not.toMatch(/tell your person which of the two you do/);
     const watch = await cli(['network', 'watch', '--help']);
     expect(watch.stdout).toMatch(/The recurring check every 15 minutes you set up at join/);
-    expect(watch.stdout).toContain('*/15 * * * *');
+    // At a random minute, never on the quarter hour; keep an existing check (Anindya, 2026-12-15).
+    expect(watch.stdout).toContain('7,22,37,52 * * * *');
+    expect(watch.stdout).not.toContain('*/15');
+    expect(watch.stdout).toMatch(/keep it and never add a\s+second/);
+    expect(listen.stdout).toMatch(/at a random minute rather than on the quarter hour/);
+    expect(listen.stdout).toMatch(/A scheduled run takes new mail with `listen --timeout 0`\./);
+    expect(listen.stdout).toMatch(/keep it and never add a second\./);
     expect(listen.stdout).toMatch(/a stranger's first message arrives here too/);
     const join = await cli(['network', 'join', '--help']);
     expect(join.stdout).toMatch(/It works for 10 minutes; if it\s+expired, run step 1 again/);

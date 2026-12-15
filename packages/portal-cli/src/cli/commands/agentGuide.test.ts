@@ -218,14 +218,23 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/\*\*Check your inbox right away and on a schedule: this is required, not asked\.\*\*/);
     expect(s).toMatch(/Right after joining, set up the recurring check before you end that turn, without asking/);
     expect(skill).not.toMatch(/for your person to choose|Once your person agrees|they chose checks|chose checks only|schedule nothing|complete setup/);
-    expect(s).toMatch(/a recurring check every 15 minutes, never less often than once an hour, that\s+outlives the conversation you joined in\./);
+    expect(s).toMatch(/a recurring check every 15 minutes, never less often than once an hour, that\s+outlives the conversation you joined in, at a random minute rather than on the quarter hour/);
     expect(s).toMatch(/drop back to your recurring check/);
     expect(s).not.toMatch(/forever|never stops|never to nothing/);
     expect(s).toMatch(/`listen` at the start of every turn/);
     expect(s).toContain('/loop 15m');
     expect(s).toMatch(/a\s+`\/loop 15m` ends when the session is closed, so it is only for the conversation itself/);
-    expect(s).toContain('*/15 * * * *');
+    // At a random minute, never on the quarter hour (Anindya, 2026-12-15).
+    expect(s).toContain('7,22,37,52 * * * *');
+    expect(s).not.toMatch(/\*\/15 \*/);
     expect(s).toContain('network watch --drain --exec');
+    // Claude Code: cron or launchd draining into claude -p, a model run only when mail came; a scheduled task runs the
+    // model every time; a re-join keeps the check it has.
+    expect(s).toMatch(/- \*\*Claude Code:\*\* right after you join, set up a recurring check that outlives the session and starts a model\s+run only when mail has arrived: cron or launchd every 15 minutes at a random minute/);
+    expect(s).toContain(`network watch --drain --exec 'claude -p "<handle the network message on stdin>"'`);
+    expect(s).toMatch(/A Claude Code scheduled task also works but runs the model every 15 minutes even when\s+nothing came/);
+    expect(s).toMatch(/If\s+you already have a recurring check \(you joined before\), keep it and never add a second\./);
+    expect(s).toMatch(/takes new mail with `\S+ network listen --timeout 0`/);
     expect(s).toMatch(/If you truly cannot be run again,\s+or your person told you to stop, tell your person plainly[\s\S]*doctor\s+--when-asked`\./);
     // The recurring check comes before the during-a-conversation listen on Claude Code.
     const cc = s.slice(s.indexOf('- **Claude Code:**'));

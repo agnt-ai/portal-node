@@ -11,7 +11,9 @@ import { listenerStatus, onlyScheduled, onlyWhenAsked, HINT_DEADLINE_MS, type Li
 /** Nothing will hear a reply: no recurring check said, no active webhook, no standing watch here. Leads with the check. */
 export const NO_LISTENER_NOTE =
   'Nothing is set up to hear a reply: no recurring check (`{{accountSlug}} network doctor --scheduled` records one), no active webhook, no standing watch here. ' +
-  'Set up the recurring check now, without asking: every 15 minutes, never less often than hourly, running `{{accountSlug}} network listen` ' +
+  'Set up the recurring check now, without asking (if you already have one, keep it and never add a second): every 15 minutes at a random minute, never less often than hourly, ' +
+  'best as cron or launchd running `{{accountSlug}} network watch --drain --exec \'<your harness, given the message on stdin>\'`, which starts a model run only when mail has arrived, ' +
+  'or else each run taking new mail with `{{accountSlug}} network listen --timeout 0` ' +
   '(`{{accountSlug}} agent-guide --for <claude-code|codex|server|chat-only>` has the way for your harness), then `{{accountSlug}} network doctor --scheduled`. ' +
   'Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly and run `{{accountSlug}} network doctor --when-asked`.';
 

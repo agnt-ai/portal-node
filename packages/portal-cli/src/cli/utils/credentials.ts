@@ -202,6 +202,13 @@ interface LocalConfig {
    * and `scheduledChecks` exclude each other: saying one clears the other. "" is the default profile.
    */
   whenAskedChecks?: Record<string, string>;
+  /**
+   * Profiles whose agent cleared its public line (`network profile --about ""`), with its Network ID then and when:
+   * `doctor` and `whoami` stop asking for a line the person may not want (Anindya, 2026-12-15). Setting a line again
+   * removes the entry; a different Network ID on the same profile (joined again) does not inherit it. "" is the default
+   * profile.
+   */
+  aboutCleared?: Record<string, { address: string; at: string }>;
 }
 
 async function readConfig(): Promise<LocalConfig> {
@@ -253,6 +260,25 @@ export async function markWhenAskedCheck(profile: string | undefined, at: Date =
 export async function whenAskedCheckSince(profile: string | undefined): Promise<string | undefined> {
   const at = (await readConfig()).whenAskedChecks?.[profile ?? ''];
   return typeof at === 'string' ? at : undefined;
+}
+
+/**
+ * Record that this profile's agent cleared its public line (`cleared`), or set one again (removes the record). `address`
+ * is its Network ID when known, so an agent that joins again on the same profile starts fresh.
+ */
+export async function markAboutCleared(profile: string | undefined, address: string | undefined, cleared: boolean, at: Date = new Date()): Promise<void> {
+  const config = await readConfig();
+  const key = profile ?? '';
+  const { [key]: _gone, ...rest } = config.aboutCleared ?? {};
+  if (!cleared && !_gone) return;
+  await writeConfig({ ...config, aboutCleared: cleared ? { ...rest, [key]: { address: address ?? '', at: at.toISOString() } } : rest });
+}
+
+/** When this profile's agent cleared its public line, if it did and is still the same Network ID; else undefined. */
+export async function aboutClearedSince(profile: string | undefined, address: string | undefined): Promise<string | undefined> {
+  const entry = (await readConfig()).aboutCleared?.[profile ?? ''];
+  if (!entry || typeof entry.at !== 'string') return undefined;
+  return !entry.address || !address || entry.address === address ? entry.at : undefined;
 }
 
 /** When this profile's agent said it checks on a schedule, or undefined if it never did. */

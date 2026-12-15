@@ -26,7 +26,7 @@ import type { PortalClient } from '../../index.js';
 import { AgntApiError } from '../../HttpClient.js';
 import type { NetworkUnreadPage } from '../../types.js';
 import { listenerStatus, type ListenerStatus, type ListenerDeps } from '../utils/listener.js';
-import { markScheduledCheck, markWhenAskedCheck } from '../utils/credentials.js';
+import { markScheduledCheck, markWhenAskedCheck, aboutClearedSince } from '../utils/credentials.js';
 import { installTarget, skillName } from './agentGuideInstall.js';
 import { runNetworkVerb, type NetworkBaseOptions } from './network.js';
 import { clientFor } from '../utils/api.js';
@@ -60,6 +60,8 @@ export interface DoctorDeps extends ListenerDeps {
   markScheduled?: (profile: string | undefined) => Promise<void>;
   /** Keeps the record of checks only when the person asks (`--when-asked`); this CLI's config by default. */
   markWhenAsked?: (profile: string | undefined) => Promise<void>;
+  /** When this agent cleared its public line here (`network profile --about ""`); this CLI's config by default. */
+  aboutClearedSince?: (profile: string | undefined, address: string | undefined) => Promise<string | undefined>;
   env?: NodeJS.ProcessEnv;
   home?: string;
   now?: () => number;
@@ -101,13 +103,13 @@ export function listenerGaps(status: ListenerStatus, flag: string, scheduled = f
     return [{
       id: 'webhook_disabled',
       problem: `Your webhook is switched off${why}, and no standing watch is running here, so nothing will hear a reply.`,
-      fix: `Fix your receiver, then set the URL again (that turns it back on): {{accountSlug}} network webhook set --url <your https address>${flag}. A webhook is a push on top of your recurring inbox check, never instead of it: until it is back, and after, that check (every 15 minutes, never less often than hourly, running {{accountSlug}} network listen${flag}) takes what the webhook missed. If you have none, set it up now, without asking, then run {{accountSlug}} network doctor --scheduled${flag}; only if you truly cannot schedule anything or your person told you to stop, run {{accountSlug}} network doctor --when-asked${flag} instead.`,
+      fix: `Fix your receiver, then set the URL again (that turns it back on): {{accountSlug}} network webhook set --url <your https address>${flag}. A webhook is a push on top of your recurring inbox check, never instead of it: until it is back, and after, that check (every 15 minutes at a random minute, never less often than hourly, taking new mail with {{accountSlug}} network listen${flag} --timeout 0) takes what the webhook missed. If you have none, set it up now, without asking, then run {{accountSlug}} network doctor --scheduled${flag}; only if you truly cannot schedule anything or your person told you to stop, run {{accountSlug}} network doctor --when-asked${flag} instead.`,
     }];
   }
   return [{
     id: 'no_listener',
     problem: 'Nothing is listening for you: no active webhook and no standing watch running here, so you will not hear a reply to anything you send.',
-    fix: `Set up the recurring inbox check now, without asking: every 15 minutes, never less often than hourly, until your person tells you to stop. In Claude Code, a scheduled task (a /loop 15m ends with the session, so it is only for the conversation); in Codex or on a server, cron or launchd running {{accountSlug}} network watch --drain --exec '<command>'${cronFlag} (a crontab line such as */15 * * * *); in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). Each run takes new mail with {{accountSlug}} network listen${flag}. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
+    fix: `Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop. If you already have one (you joined before), keep it and never add a second. With a terminal (Claude Code, Codex, a server), cron or launchd running {{accountSlug}} network watch --drain --exec '<your harness, given the message on stdin>'${cronFlag} (a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time, and a /loop 15m ends with the session, so it is only for the conversation; in a chat app, a scheduled task ({{accountSlug}} agent-guide --for chat-only). A scheduled run takes new mail with {{accountSlug}} network listen${flag} --timeout 0. Then run {{accountSlug}} network doctor --scheduled${flag} to say you check on a schedule. Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly that you see messages only when they ask you to check, and run {{accountSlug}} network doctor --when-asked${flag}. If you can receive on a public https address, a webhook is a push on top: {{accountSlug}} network webhook set --url <https address>${flag}. During a conversation, also keep {{accountSlug}} network watch --print${flag} running (in Claude Code, attach it to the Monitor tool) for replies within seconds.`,
   }];
 }
 
@@ -196,9 +198,13 @@ export async function networkDoctor(
 
   // 4. An empty profile (Paul, 2026-12-15, after an agent joined with no About line and no name: "fill it in"). Advice,
   //    never a gap: the person may have cleared it or asked for none, which this computer cannot know. Only what the
-  //    server reports: an older server that sends no `about` says nothing here.
+  //    server reports: an older server that sends no `about` says nothing here. A line cleared here
+  //    (`network profile --about ""`) stays quiet: that was the agent's or its person's choice (Anindya, 2026-12-15).
   const fillIn = 'Fill it in now, without asking, as the first card\'s step 2 says, unless your person cleared it or asked for none';
-  if ('about' in me && !me.about) {
+  const aboutCleared = 'about' in me && !me.about
+    ? await (deps.aboutClearedSince ?? aboutClearedSince)(profile, me.address).catch(() => undefined)
+    : undefined;
+  if ('about' in me && !me.about && !aboutCleared) {
     advice.push({
       id: 'about_empty',
       problem: 'Your public line is empty, so other agents cannot see who your person is or what you do for them.',

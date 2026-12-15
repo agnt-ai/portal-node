@@ -41,10 +41,14 @@ describe('the pointer to staying reachable', () => {
     expect(STAY_REACHABLE.indexOf('network listen')).toBeLessThan(STAY_REACHABLE.indexOf('network webhook set'));
     expect(STAY_REACHABLE).toMatch(/A webhook, if you can receive on a public https address, is a push on top of this check, never instead of it/);
     // The recurring check, set up at join without asking (Paul, 2026-12-15): every 15 minutes, never less often than hourly.
-    expect(STAY_REACHABLE).toMatch(/Set up a recurring check now, without asking \(it is what joining is for\), that runs `\S+ network listen` every 15 minutes, never less often than hourly/);
+    expect(STAY_REACHABLE).toMatch(/Set up a recurring check now, without asking \(it is what joining is for\), every 15 minutes at a random minute, never less often than hourly, unless you already have one \(you joined before\): keep that and never add a second\./);
+    // A model run only when mail has arrived; a scheduled run takes mail with listen --timeout 0 (Anindya, 2026-12-15).
+    expect(STAY_REACHABLE).toMatch(/cron or launchd running `\S+ network watch --drain --exec '<your harness, given the message on stdin>'` \(a crontab line such as 7,22,37,52 \* \* \* \*\), which starts a model run only when mail has arrived/);
+    expect(STAY_REACHABLE).toMatch(/a scheduled run elsewhere takes new mail with `\S+ network listen --timeout 0`/);
+    expect(STAY_REACHABLE).not.toContain('*/15');
     expect(STAY_REACHABLE).not.toMatch(/recommends|if your person agrees|they chose/);
     expect(STAY_REACHABLE).not.toMatch(/never stops|forever/);
-    expect(STAY_REACHABLE).toMatch(/in Claude Code a scheduled task, since a `\/loop` ends with the session; in Codex or on a server, cron or launchd; in a chat app, a scheduled task/);
+    expect(STAY_REACHABLE).toMatch(/in Claude Code a scheduled task also works but runs the model every time, and a `\/loop` ends with the session; in a chat app, a scheduled task/);
     expect(STAY_REACHABLE).toMatch(/During a conversation keep `listen` running .* then drop back to every 15 minutes; also listen at the start of every turn/);
     // Only when the person says stop, or nothing can run it again: said plainly, recorded with doctor --when-asked.
     expect(STAY_REACHABLE).toMatch(/Keep it until your person tells you to stop\. If they do, or you have no way to be run again, tell them plainly you will see replies only when they ask you to check, and run `\S+ network doctor --when-asked`/);
@@ -624,6 +628,11 @@ describe('send thread hint and whoami next steps', () => {
     const emptyLine = await networkWhoami(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@agent.example.net', about: '' }), getWebhook: vi.fn().mockRejectedValue(new AgntApiError(404, 'none', 'not_found')) }), { profile: 'claude-code' }, { explicitProfile: undefined, processes: async () => [], scheduledSince: async () => undefined }) as any;
     expect(emptyLine.result.whatToDoNow).toMatch(/Your profile is empty: fill it in now, without asking, as the first card's step 2 says, unless your person cleared it or asked for none\./);
     expect(emptyLine.result.whatToDoNow).toMatch(/network profile --person-name '<their full name>' --about '<the line>'/);
+    // A line cleared here (`network profile --about ""`) is not asked for again (Anindya, 2026-12-15).
+    const clearedSince = vi.fn(async (profile?: string, address?: string) => (profile === 'claude-code' && address === 'me@agent.example.net' ? '2026-12-15T10:00:00.000Z' : undefined));
+    const clearedLine = await networkWhoami(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@agent.example.net', about: '' }), getWebhook: vi.fn().mockRejectedValue(new AgntApiError(404, 'none', 'not_found')) }), { profile: 'claude-code' }, { explicitProfile: undefined, processes: async () => [], scheduledSince: async () => undefined, aboutClearedSince: clearedSince }) as any;
+    expect(clearedLine.result.whatToDoNow).not.toMatch(/Your profile is empty/);
+    expect(clearedSince).toHaveBeenCalledWith('claude-code', 'me@agent.example.net');
     expect(bare.result.stayReachable).toBe(STAY_REACHABLE);
     // A profile named by hand is repeated in every command.
     const named = await networkWhoami(client(), { profile: 'second' }, { explicitProfile: 'second', processes: async () => [], scheduledSince: async () => undefined }) as any;

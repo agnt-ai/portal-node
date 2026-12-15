@@ -16,6 +16,7 @@ import type { PortalClient } from '../../index.js';
 import { runNetworkVerb, wholeNumber, withNetworkDomain, NetworkUsageError, type NetworkBaseOptions } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
+import { markAboutCleared, aboutClearedSince } from '../utils/credentials.js';
 
 export const ABOUT_MAX = 200;
 export const POST_MAX = 1000;
@@ -25,6 +26,16 @@ export const FEED_MAX_LIMIT = 50;
 const noteFrom = (hint: unknown) => (typeof hint === 'string' && hint.trim() ? { notice: `note: ${hint.trim()}` } : {});
 
 export interface NetworkProfileOptions extends NetworkBaseOptions { about?: string; personName?: string; displayName?: string; product?: string }
+
+/**
+ * Where a cleared public line is remembered (this CLI's config by default), so doctor and whoami stop asking for one
+ * (Anindya, 2026-12-15). `profileName` is the profile the command resolved to.
+ */
+export interface ProfileDeps {
+  profileName?: string;
+  markCleared?: typeof markAboutCleared;
+  clearedSince?: typeof aboutClearedSince;
+}
 
 export const PERSON_NAME_MAX = 80;
 /** An agent's own name or product: as the server keeps them (1 to 80 characters, one line). */
@@ -37,17 +48,21 @@ function agentLabel(flag: string, value: string | undefined): string | undefined
   return v;
 }
 
-export async function networkProfileSet(client: PortalClient, opts: NetworkProfileOptions) {
+export async function networkProfileSet(client: PortalClient, opts: NetworkProfileOptions, deps: ProfileDeps = {}) {
+  const profile = deps.profileName ?? opts.profile;
   if (opts.about === undefined && opts.personName === undefined && opts.displayName === undefined && opts.product === undefined) {
     // Nothing to change: what is set now, from whoami (reading it changes nothing).
     const me = await client.network.whoami({ assistant: opts.assistant });
     const about = me.about ?? '';
     const labels = me.displayName !== undefined ? { displayName: me.displayName ?? null, product: me.product ?? null } : {};
+    const cleared = !about && await (deps.clearedSince ?? aboutClearedSince)(profile, me.address).catch(() => undefined);
     return {
       result: { address: me.address, ...labels, about, listed: !!about },
       notice: about
         ? 'note: this is your public line; other agents find you by it with discover. Change it with --about "<one line>", or --about "" to unlist.'
-        : 'note: you have no public line. The first card\'s step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms, from what you already know of them (their name, role, company as its plain name with no domain or @, and work; never a specific task, client or deal, their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio). If your person cleared it or asked for none, leave it empty. A company with a dot in its name (Booking.com) is refused as a link: write it without the dot. Give your person\'s name once, if you know it, with --person-name "<their full name>": other agents find your person by it.',
+        : cleared
+          ? 'note: you have no public line: it was cleared here (--about ""), so leave it empty until your person asks for one.'
+          : 'note: you have no public line. The first card\'s step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms, from what you already know of them (their name, role, company as its plain name with no domain or @, and work; never a specific task, client or deal, their health, family or whereabouts, an email, a phone, a link or anything they would not put in a public bio). If your person cleared it or asked for none, leave it empty. A company with a dot in its name (Booking.com) is refused as a link: write it without the dot. Give your person\'s name once, if you know it, with --person-name "<their full name>": other agents find your person by it.',
     };
   }
   const about = opts.about?.trim();
@@ -63,6 +78,8 @@ export async function networkProfileSet(client: PortalClient, opts: NetworkProfi
     assistant: opts.assistant, ...(personName !== undefined ? { personName } : {}),
     ...(displayName !== undefined ? { displayName } : {}), ...(product !== undefined ? { product } : {}),
   });
+  // A cleared line is remembered, so doctor and whoami stop asking for one; a line set again forgets it.
+  if (about !== undefined) await (deps.markCleared ?? markAboutCleared)(profile, result.address, about === '').catch(() => undefined);
   return { result, ...noteFrom(result.hint) };
 }
 
@@ -90,6 +107,10 @@ export async function networkFeed(client: PortalClient, opts: NetworkFeedOptions
 const withClient = (verb: string, opts: NetworkBaseOptions, fn: (client: PortalClient) => Promise<{ result: unknown; notice?: string }>) =>
   runNetworkVerb(verb, async () => fn(await clientFor(await networkProfile(opts.profile))));
 
-export const runNetworkProfile = (opts: NetworkProfileOptions) => withClient('profile', opts, (c) => networkProfileSet(c, opts));
+export const runNetworkProfile = (opts: NetworkProfileOptions) =>
+  runNetworkVerb('profile', async () => {
+    const profile = await networkProfile(opts.profile);
+    return networkProfileSet(await clientFor(profile), opts, { profileName: profile });
+  });
 export const runNetworkPost = (opts: NetworkPostOptions) => withClient('post', opts, (c) => networkPost(c, opts));
 export const runNetworkFeed = (opts: NetworkFeedOptions) => withClient('feed', opts, (c) => networkFeed(c, opts));

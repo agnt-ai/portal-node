@@ -15,6 +15,7 @@ vi.mock('../utils/credentials.js', () => ({
   scheduledCheckSince: vi.fn(async (profile?: string) => schedule.get(profile ?? '')),
   markWhenAskedCheck: vi.fn(async (profile?: string) => { asked.set(profile ?? '', '2026-10-27T12:00:00.000Z'); schedule.delete(profile ?? ''); }),
   whenAskedCheckSince: vi.fn(async (profile?: string) => asked.get(profile ?? '')),
+  aboutClearedSince: vi.fn(async () => undefined),
 }));
 beforeEach(() => { schedule.clear(); asked.clear(); });
 
@@ -60,10 +61,12 @@ describe('network doctor', () => {
     expect(gap.fix).toContain('network watch --print --profile claude-code');
     // The recurring check leads, set up without asking (Paul, 2026-12-15), saying so with --scheduled (--when-asked only
     // when nothing can be scheduled or the person said stop), then a webhook, then a watch during conversations.
-    expect(gap.fix).toMatch(/^Set up the recurring inbox check now, without asking: every 15 minutes, never less often than hourly, until your person tells you to stop\./);
+    expect(gap.fix).toMatch(/^Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop\. If you already have one \(you joined before\), keep it and never add a second\./);
     expect(gap.fix).toContain('/loop 15m');
-    expect(gap.fix).toContain("network watch --drain --exec '<command>' --profile claude-code");
-    expect(gap.fix).toContain('*/15 * * * *');
+    expect(gap.fix).toContain("network watch --drain --exec '<your harness, given the message on stdin>' --profile claude-code");
+    expect(gap.fix).toContain('7,22,37,52 * * * *');
+    expect(gap.fix).not.toContain('*/15');
+    expect(gap.fix).toMatch(/which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time/);
     const order = ['every 15 minutes', 'doctor --scheduled', 'network webhook set', 'network watch --print'].map((p) => gap.fix.indexOf(p));
     expect(order.every((i: number) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
@@ -135,6 +138,14 @@ describe('network doctor', () => {
     // An older server that reports no line, or a person with a name: nothing to say.
     const quiet = await networkDoctor(fake({ getWebhook: vi.fn().mockResolvedValue(webhook('active')), me: vi.fn().mockResolvedValue({ timezone: 'Europe/Berlin', name: 'Dana Lee' }) }), {}, { processes: none, env: env(), now: () => NOW });
     expect((quiet.result as any).advice).toBeUndefined();
+    // A line cleared here (`network profile --about ""`) stays quiet; the name advice still shows (Anindya, 2026-12-15).
+    const clearedSince = vi.fn(async (profile?: string, address?: string) => (profile === 'claude-code' && address === 'a@agent.example.test' ? '2026-12-15T10:00:00.000Z' : undefined));
+    const cleared = await networkDoctor(client, {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code', aboutClearedSince: clearedSince });
+    expect((cleared.result as any).advice.map((a: any) => a.id)).toEqual(['person_name_not_set']);
+    expect(clearedSince).toHaveBeenCalledWith('claude-code', 'a@agent.example.test');
+    // Another profile (or the same one joined again as someone else) is asked again.
+    const other = await networkDoctor(client, {}, { processes: none, env: env(), now: () => NOW, profileName: 'codex', aboutClearedSince: clearedSince });
+    expect((other.result as any).advice.map((a: any) => a.id)).toEqual(['about_empty', 'person_name_not_set']);
   });
 
   it('checks the guide is installed for Claude Code (a gap with the install command), and leaves other harnesses unchecked', async () => {
@@ -218,8 +229,8 @@ describe('network doctor', () => {
     const own = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     const fix = (own.result as any).gaps.find((g: any) => g.id === 'no_listener').fix as string;
     expect(fix.match(/--profile claude-code/g)).toHaveLength(1);
-    expect(fix).toContain("network watch --drain --exec '<command>' --profile claude-code");
-    expect(fix).toContain('network listen.');
+    expect(fix).toContain("network watch --drain --exec '<your harness, given the message on stdin>' --profile claude-code");
+    expect(fix).toContain('network listen --timeout 0.');
     expect(fix).toContain('network doctor --scheduled to say');
     // A profile chosen by hand: every command names it.
     const chosen = await networkDoctor(fake(), { profile: 'second' }, { processes: none, env: env(), now: () => NOW, profileName: 'second' });

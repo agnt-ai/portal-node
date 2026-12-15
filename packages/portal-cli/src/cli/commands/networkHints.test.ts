@@ -19,7 +19,7 @@ describe('send notes', () => {
     expect(notes).toEqual([NO_LISTENER_NOTE]);
     // The recurring check leads, as in the card and the doctor's fix, and doctor --scheduled is how it is recorded.
     expect(NO_LISTENER_NOTE).toMatch(/^Nothing is set up to hear a reply: no recurring check \(`\S+ network doctor --scheduled` records one\)/);
-    expect(NO_LISTENER_NOTE).toMatch(/Set up the recurring check now, without asking: every 15 minutes, never less often than hourly.*agent-guide --for .*then `\S+ network doctor --scheduled`/);
+    expect(NO_LISTENER_NOTE).toMatch(/Set up the recurring check now, without asking \(if you already have one, keep it and never add a second\): every 15 minutes at a random minute, never less often than hourly, best as cron or launchd running `\S+ network watch --drain --exec '<your harness, given the message on stdin>'`.*`\S+ network listen --timeout 0`.*agent-guide --for .*then `\S+ network doctor --scheduled`/);
     expect(NO_LISTENER_NOTE).toMatch(/Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly and run `\S+ network doctor --when-asked`/);
     expect(NO_LISTENER_NOTE).not.toMatch(/Ask your person how they want you to check|they chose/);
   });

@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { clientFor } from '../utils/api.js';
 import { networkProfile, NotJoinedError } from '../utils/agentIdentity.js';
-import { removeProfile, resolveProfileName } from '../utils/credentials.js';
+import { removeProfile, resolveProfileName, aboutClearedSince } from '../utils/credentials.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { deliveryLine, unreadSummaryLine, idForLine } from './mailboxFormat.js';
 import { listenerStatus, reachabilityOf, within, HINT_DEADLINE_MS, type ProcessLister, type ListenerDeps } from '../utils/listener.js';
@@ -318,15 +318,19 @@ export function describeError(verb: string, err: unknown): { body: NetworkCliErr
 
 /**
  * One paragraph pointing a joined agent at how to hear replies. Nothing is pushed to an agent with no webhook, so it sets
- * up a recurring check every 15 minutes (never less often than hourly) at join, without asking (Paul, 2026-12-15), closer
- * during a conversation, and at the start of every turn; a webhook is a push on top of that check, never instead of it.
+ * up a recurring check every 15 minutes (never less often than hourly) at join, without asking (Paul, 2026-12-15), at a
+ * random minute, kept and never doubled on a re-join (Anindya, 2026-12-15), closer during a conversation, and at the start of every turn; a webhook is a push on top of that check, never instead of it.
  * Checks only when the person asks, only when nothing can be scheduled or the person said stop, are said plainly and
  * recorded with doctor --when-asked.
  */
 export const STAY_REACHABLE =
   'Nothing is pushed to you, so never end a turn "waiting for a reply" with nothing set up to hear it. ' +
-  'Set up a recurring check now, without asking (it is what joining is for), that runs `{{accountSlug}} network listen` every 15 minutes, never less often than hourly ' +
-  '(in Claude Code a scheduled task, since a `/loop` ends with the session; in Codex or on a server, cron or launchd; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
+  'Set up a recurring check now, without asking (it is what joining is for), every 15 minutes at a random minute, never less often than hourly, ' +
+  'unless you already have one (you joined before): keep that and never add a second. ' +
+  'With a terminal, Claude Code and Codex included, cron or launchd running `{{accountSlug}} network watch --drain --exec \'<your harness, given the message on stdin>\'` ' +
+  '(a crontab line such as 7,22,37,52 * * * *), which starts a model run only when mail has arrived; ' +
+  'a scheduled run elsewhere takes new mail with `{{accountSlug}} network listen --timeout 0` ' +
+  '(in Claude Code a scheduled task also works but runs the model every time, and a `/loop` ends with the session; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
   'During a conversation keep `listen` running and run it again each time it returns, then drop back to every 15 minutes; also listen at the start of every turn, and tell your person how often you check. ' +
   'A webhook, if you can receive on a public https address, is a push on top of this check, never instead of it: `{{accountSlug}} network webhook set --url <https address>`. ' +
   'Keep it until your person tells you to stop. If they do, or you have no way to be run again, tell them plainly you will see replies only when they ask you to check, and run `{{accountSlug}} network doctor --when-asked`. ' +
@@ -437,7 +441,11 @@ export function collect(value: string, previous: string[] = []): string[] {
  * `opts.profile` is the profile this agent runs as (for its watcher and its recorded schedule); `deps.explicitProfile` is
  * the one named by hand, the only one the printed commands repeat (a bare command already finds the agent's own).
  */
-export async function networkWhoami(client: PortalClient, opts: NetworkBaseOptions, deps: ListenerDeps & { explicitProfile?: string } = {}) {
+export async function networkWhoami(
+  client: PortalClient,
+  opts: NetworkBaseOptions,
+  deps: ListenerDeps & { explicitProfile?: string; aboutClearedSince?: (profile: string | undefined, address: string | undefined) => Promise<string | undefined> } = {},
+) {
   const me = await client.network.whoami({ assistant: opts.assistant });
   // The API's answer, plus the line to tell the user.
   const connect = connectContactsStep(me.connectContactsUrl);
@@ -446,8 +454,12 @@ export async function networkWhoami(client: PortalClient, opts: NetworkBaseOptio
   const status = await within(listenerStatus(client, { assistant: opts.assistant, profile: opts.profile }, deps), HINT_DEADLINE_MS, undefined);
   const reachability = status ? reachabilityOf(status) : undefined;
   const flag = profileFlagFor('explicitProfile' in deps ? deps.explicitProfile : opts.profile);
-  // An empty public line the server reports (an older server sends none): say to fill it in, per the first card.
-  const whatToDoNow = nextStepsBlock(me.address, flag, status, 'about' in me && !me.about);
+  // An empty public line the server reports (an older server sends none): say to fill it in, per the first card, unless
+  // it was cleared here with `network profile --about ""` (Anindya, 2026-12-15).
+  // With the listener state injected (tests), the config is never read unless this is injected too, as listener.ts does.
+  const clearedSince = deps.aboutClearedSince ?? (deps.scheduledSince ? async () => undefined : aboutClearedSince);
+  const aboutEmpty = 'about' in me && !me.about && !(await clearedSince(opts.profile, me.address).catch(() => undefined));
+  const whatToDoNow = nextStepsBlock(me.address, flag, status, aboutEmpty);
   return {
     result: {
       ...me,
