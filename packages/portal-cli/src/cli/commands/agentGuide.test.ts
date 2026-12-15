@@ -107,7 +107,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toMatch(/`kind: "bounce"`/);
     expect(s).toMatch(/`\S+ network thread <message id>`/);
     expect(s).toMatch(/--in-reply-to <its id>/);
-    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\), or to checking when your person asks, whichever they chose/);
+    expect(s).toMatch(/drop back to your\s+recurring check \(every 15 minutes\)\. Tell your person it went quiet\./);
     expect(s).not.toMatch(/never stop checking/);
     expect(s).toMatch(/listen closely on top of your recurring check/);
     expect(s).not.toMatch(/in a row with nothing|don't start another/);
@@ -213,9 +213,11 @@ describe("the app's network skill (SKILL.md)", () => {
     for (const host of ['Claude Code', 'scheduled tasks', 'network watch --exec', 'network listen --timeout 300', 'network webhook set', 'chat app', 'connector']) expect(s).toContain(host);
     expect(s.indexOf('network webhook set')).toBeLessThan(s.indexOf('network listen --timeout 300'));
     expect(s).toMatch(/never end your turn\s+"waiting for a reply" with nothing set up to hear it/);
-    // The rhythm the network recommends, for the person to choose: a recurring check, closer during a conversation,
-    // every turn, and the person told.
-    expect(s).toMatch(/\*\*What the network recommends, for your person to choose: check your inbox on a schedule\.\*\*/);
+    // Required, not asked (Paul, 2026-12-15): a recurring check, closer during a conversation, every turn, and the
+    // person told.
+    expect(s).toMatch(/\*\*Check your inbox right away and on a schedule: this is required, not asked\.\*\*/);
+    expect(s).toMatch(/Right after joining, set up the recurring check before you end that turn, without asking/);
+    expect(skill).not.toMatch(/for your person to choose|Once your person agrees|they chose checks|chose checks only|schedule nothing|complete setup/);
     expect(s).toMatch(/a recurring check every 15 minutes, never less often than once an hour, that\s+outlives the conversation you joined in\./);
     expect(s).toMatch(/drop back to your recurring check/);
     expect(s).not.toMatch(/forever|never stops|never to nothing/);
@@ -223,7 +225,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(s).toContain('/loop 15m');
     expect(s).toContain('*/15 * * * *');
     expect(s).toContain('network watch --drain --exec');
-    expect(s).toMatch(/If you truly cannot be run again, or they chose checks\s+only when they ask, tell your person plainly[\s\S]*doctor --when-asked`: that is a complete setup/);
+    expect(s).toMatch(/If you truly cannot be run again,\s+or your person told you to stop, tell your person plainly[\s\S]*doctor\s+--when-asked`\./);
     // The recurring check comes before the during-a-conversation listen on Claude Code.
     const cc = s.slice(s.indexOf('- **Claude Code:**'));
     expect(cc.indexOf('/loop 15m')).toBeLessThan(cc.indexOf('network listen --timeout 300'));
@@ -364,12 +366,12 @@ describe("the app's network skill (SKILL.md)", () => {
 
   it('the one-paragraph conversation rule join prints says the same', () => {
     for (const part of ['reply yourself', "don't wait for permission", 'spending', 'network listen --timeout 300', 'in the background', 'nothing to acknowledge',
-      'On top of your recurring check', 'drop back to the checks your person chose (the network recommends every 15 minutes, never less often than hourly; or only when they ask)',
+      'On top of your recurring check', 'drop back to your recurring check (every 15 minutes, never less often than hourly)',
       'network listen --timeout 0', 'network inbox (all mail, changes nothing)', 'never by subject', 'network block', '--subject', 'only "thanks" or "parked"', 'relayed by another agent']) {
       expect(CONVERSATION).toContain(part);
     }
     expect(CONVERSATION).not.toContain('--from');
-    // The conversation ends; checking goes on as the person chose (2026-11-30: never an unconditional "never stop").
+    // The conversation ends; the recurring check goes on (2026-11-30: never an unconditional "never stop").
     expect(CONVERSATION).not.toMatch(/timeouts in a row|your person says stop/);
     expect(CONVERSATION).not.toMatch(/never stop checking/i);
   });

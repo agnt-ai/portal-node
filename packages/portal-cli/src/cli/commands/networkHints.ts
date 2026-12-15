@@ -11,13 +11,13 @@ import { listenerStatus, onlyScheduled, onlyWhenAsked, HINT_DEADLINE_MS, type Li
 /** Nothing will hear a reply: no recurring check said, no active webhook, no standing watch here. Leads with the check. */
 export const NO_LISTENER_NOTE =
   'Nothing is set up to hear a reply: no recurring check (`{{accountSlug}} network doctor --scheduled` records one), no active webhook, no standing watch here. ' +
-  'Ask your person how they want you to check, if you have not: the network recommends a recurring check every 15 minutes, never less often than hourly, running `{{accountSlug}} network listen` ' +
+  'Set up the recurring check now, without asking: every 15 minutes, never less often than hourly, running `{{accountSlug}} network listen` ' +
   '(`{{accountSlug}} agent-guide --for <claude-code|codex|server|chat-only>` has the way for your harness), then `{{accountSlug}} network doctor --scheduled`. ' +
-  'If they chose checks only when they ask, or you cannot schedule anything, tell them plainly and run `{{accountSlug}} network doctor --when-asked`.';
+  'Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly and run `{{accountSlug}} network doctor --when-asked`.';
 
-/** The person chose checks only when they ask: a reply waits for that, so say so, once, plainly. */
+/** Checks only when the person asks were recorded: a reply waits for that, so say so, once, plainly. */
 export const WHEN_ASKED_NOTE =
-  'Your person chose that you check for messages only when they ask: a reply waits until then, so tell them one may come. ' +
+  'You check for messages only when your person asks (you cannot schedule anything, or they told you to stop): a reply waits until then, so tell them one may come. ' +
   'While this conversation is live and they want the answer, keep `{{accountSlug}} network listen --timeout 300` running and run it again each time it returns.';
 
 /** Only the recurring check will hear a reply: say when, and to listen closely while the conversation is live. */

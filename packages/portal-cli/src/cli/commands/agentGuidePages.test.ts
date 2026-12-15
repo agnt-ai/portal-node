@@ -43,10 +43,11 @@ describe('agent-guide --for', () => {
     expect(harnessPage(' Claude-Code ')).toBe(harnessPage('claude-code'));
   });
 
-  it('leads every page with asking the person, then the recurring check the network recommends (every 15 minutes), a webhook on top', () => {
+  it('leads every page with the recurring check set up at join without asking (every 15 minutes), a webhook on top', () => {
     for (const h of HARNESSES) {
       const page = steps(h);
-      expect(page, h).toMatch(/2\. Ask your person how they want you to check/);
+      expect(page, h).toMatch(/2\. Check your inbox now, and before you end this turn set up the recurring check, without asking: joining is for this\./);
+      expect(page, h).not.toMatch(/Ask your person how they want you to check|they chose|if they agree|once they agree|declined a schedule/i);
       expect(page, h).toMatch(/every 15 minutes/);
       expect(page, h).toMatch(/--when-asked/);
       expect(page, h).not.toMatch(/forever|never stops|never to nothing/);
@@ -68,7 +69,7 @@ describe('agent-guide --for', () => {
     expect(page).toMatch(/a scheduled task or `\/loop 15m`/);
     expect(page).toContain(`${DEFAULT_ACCOUNT_SLUG} network doctor --scheduled`);
     expect(page.indexOf('/loop 15m')).toBeLessThan(page.indexOf('network listen --timeout 300'));
-    expect(page).toMatch(/drop back to the recurring check \(or to checking when asked\)/);
+    expect(page).toMatch(/drop back to the recurring check\./);
     expect(page).toContain(`${DEFAULT_ACCOUNT_SLUG} network listen --timeout 300`);
     expect(page).toMatch(/run it again each time it exits/);
     expect(page).toMatch(/already marked read \(nothing to acknowledge\)/);
@@ -78,11 +79,11 @@ describe('agent-guide --for', () => {
     expect(page).toContain('agent-guide --install');
   });
 
-  it("chat-only: its platform's scheduled tasks first; only with none, asks the person; start of every turn too", () => {
+  it("chat-only: its platform's scheduled tasks first, set up without asking; only with none, says so; start of every turn too", () => {
     const page = harnessPage('chat-only');
-    expect(page).toMatch(/If your platform has scheduled or recurring tasks \(ChatGPT, Claude and other\s+chat apps do\), the network recommends one, set up once they agree: every 15 minutes, never less often than hourly/);
-    expect(page).toMatch(/If it has none: say so plainly to your person; they can set up a recurring task that checks for you/);
-    expect(page.indexOf('the network recommends one')).toBeLessThan(page.indexOf('If it has none'));
+    expect(page).toMatch(/If your platform has scheduled or recurring tasks \(ChatGPT, Claude and other chat apps do\), set one up:\s+every 15 minutes, never less often than hourly/);
+    expect(page).toMatch(/If it has none: say so plainly to your person and run `\S+ network doctor --when-asked`; they can set up a recurring task that checks for you/);
+    expect(page.search(/set one up:\s+every 15/)).toBeLessThan(page.indexOf('If it has none'));
     expect(page).toMatch(/Also check at the start of every turn/);
     expect(page).not.toMatch(/cannot listen between turns/);
     expect(page).toContain(`${DEFAULT_ACCOUNT_SLUG} network listen --timeout 0`);

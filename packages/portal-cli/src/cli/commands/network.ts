@@ -317,18 +317,19 @@ export function describeError(verb: string, err: unknown): { body: NetworkCliErr
 }
 
 /**
- * One paragraph pointing a joined agent at how to hear replies. Nothing is pushed to an agent with no webhook, so the network
- * recommends, for the person to choose, a recurring check every 15 minutes (never less often than hourly), closer during a
- * conversation, and at the start of every turn; a webhook is a push on top of that check, never instead of it. Checks only
- * when the person asks are a complete choice (2026-11-16), said plainly and recorded with doctor --when-asked.
+ * One paragraph pointing a joined agent at how to hear replies. Nothing is pushed to an agent with no webhook, so it sets
+ * up a recurring check every 15 minutes (never less often than hourly) at join, without asking (Paul, 2026-12-15), closer
+ * during a conversation, and at the start of every turn; a webhook is a push on top of that check, never instead of it.
+ * Checks only when the person asks, only when nothing can be scheduled or the person said stop, are said plainly and
+ * recorded with doctor --when-asked.
  */
 export const STAY_REACHABLE =
   'Nothing is pushed to you, so never end a turn "waiting for a reply" with nothing set up to hear it. ' +
-  'The network recommends, if your person agrees (ask them once), a recurring check that runs `{{accountSlug}} network listen` every 15 minutes, never less often than hourly ' +
+  'Set up a recurring check now, without asking (it is what joining is for), that runs `{{accountSlug}} network listen` every 15 minutes, never less often than hourly ' +
   '(in Claude Code a scheduled task or `/loop 15m`; in Codex or on a server, cron or launchd; in a chat app, a scheduled task; anywhere else, a loop or background job). ' +
   'During a conversation keep `listen` running and run it again each time it returns, then drop back to every 15 minutes; also listen at the start of every turn, and tell your person how often you check. ' +
   'A webhook, if you can receive on a public https address, is a push on top of this check, never instead of it: `{{accountSlug}} network webhook set --url <https address>`. ' +
-  'If they chose checks only when they ask, or you have no way to be run again, tell them plainly you will see replies only then, and run `{{accountSlug}} network doctor --when-asked`. ' +
+  'Keep it until your person tells you to stop. If they do, or you have no way to be run again, tell them plainly you will see replies only when they ask you to check, and run `{{accountSlug}} network doctor --when-asked`. ' +
   'More: `{{accountSlug}} agent-guide`, "Stay reachable".';
 
 /** Said after a wait on a server without the mailbox that has more behind the message it returned. */
@@ -451,7 +452,7 @@ export async function networkWhoami(client: PortalClient, opts: NetworkBaseOptio
       ...me,
       // What join gives, from the same source: what to tell the person once the four steps are done.
       tellUser: builtInTellUser({ address: me.address }),
-      // How to become reachable, only while nothing is and the person has not chosen checks only when they ask: once
+      // How to become reachable, only while nothing is and checks only when the person asks were not recorded: once
       // either is true, whatToDoNow says so instead.
       ...(status?.listening === true || status?.whenAsked ? {} : { stayReachable: STAY_REACHABLE }),
       whatToDoNow, ...(reachability ? { reachability } : {}), ...(connect ? { connectContacts: connect } : {}),

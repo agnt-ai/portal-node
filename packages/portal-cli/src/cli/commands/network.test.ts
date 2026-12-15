@@ -40,13 +40,14 @@ describe('the pointer to staying reachable', () => {
     expect(STAY_REACHABLE.indexOf('network listen')).toBeGreaterThan(0);
     expect(STAY_REACHABLE.indexOf('network listen')).toBeLessThan(STAY_REACHABLE.indexOf('network webhook set'));
     expect(STAY_REACHABLE).toMatch(/A webhook, if you can receive on a public https address, is a push on top of this check, never instead of it/);
-    // The recurring check the network recommends, set up once the person agrees: every 15 minutes, never less often than hourly.
-    expect(STAY_REACHABLE).toMatch(/The network recommends, if your person agrees \(ask them once\), a recurring check that runs `\S+ network listen` every 15 minutes, never less often than hourly/);
+    // The recurring check, set up at join without asking (Paul, 2026-12-15): every 15 minutes, never less often than hourly.
+    expect(STAY_REACHABLE).toMatch(/Set up a recurring check now, without asking \(it is what joining is for\), that runs `\S+ network listen` every 15 minutes, never less often than hourly/);
+    expect(STAY_REACHABLE).not.toMatch(/recommends|if your person agrees|they chose/);
     expect(STAY_REACHABLE).not.toMatch(/never stops|forever/);
     expect(STAY_REACHABLE).toMatch(/in Claude Code a scheduled task or `\/loop 15m`; in Codex or on a server, cron or launchd; in a chat app, a scheduled task/);
     expect(STAY_REACHABLE).toMatch(/During a conversation keep `listen` running .* then drop back to every 15 minutes; also listen at the start of every turn/);
-    // Checks only when the person asks are their complete choice, recorded with doctor --when-asked.
-    expect(STAY_REACHABLE).toMatch(/If they chose checks only when they ask, or you have no way to be run again, tell them plainly you will see replies only then, and run `\S+ network doctor --when-asked`/);
+    // Only when the person says stop, or nothing can run it again: said plainly, recorded with doctor --when-asked.
+    expect(STAY_REACHABLE).toMatch(/Keep it until your person tells you to stop\. If they do, or you have no way to be run again, tell them plainly you will see replies only when they ask you to check, and run `\S+ network doctor --when-asked`/);
     expect(STAY_REACHABLE).not.toMatch(/if you cannot keep a process running, run it at the start of every turn/);
     expect(STAY_REACHABLE).toMatch(/never end a turn "waiting for a reply" with nothing set up to hear it/);
     expect(STAY_REACHABLE).toMatch(/agent-guide.*"Stay reachable"/);
@@ -608,13 +609,14 @@ describe('send thread hint and whoami next steps', () => {
     expect(scheduled.result.stayReachable).toBeUndefined();
     expect(scheduled.result.reachability).toMatchObject({ listening: true, scheduled: '2026-11-16T10:00:00.000Z' });
     expect(scheduled.result.tellUser).toBe(builtInTellUser({ address: 'me@agent.example.net' }));
-    // Nothing set up: step 1 asks the person, recommends the recurring check, and doctor records either choice.
+    // Nothing set up: step 1 sets up the recurring check without asking; --when-asked only when nothing can be scheduled or the person said stop.
     const bare = await networkWhoami(client(), { profile: 'claude-code' }, { explicitProfile: undefined, processes: async () => [], scheduledSince: async () => undefined }) as any;
-    expect(bare.result.whatToDoNow).toMatch(/1\. Ask your person how they want you to check, if you have not, then listen\..*then `\S+ network doctor --scheduled` to record it; if they chose checks only when they ask, `\S+ network doctor --when-asked`/);
-    // The person chose checks only when they ask: step 1 says so, and asks for no schedule.
+    expect(bare.result.whatToDoNow).toMatch(/1\. Check your inbox now, and before you end this turn set up the recurring check, without asking: that is what joining is for\..*then `\S+ network doctor --scheduled` to record it; only if you truly cannot schedule anything or your person told you to stop, `\S+ network doctor --when-asked`/);
+    expect(bare.result.whatToDoNow).not.toMatch(/Ask your person how they want you to check|they chose/);
+    // Checks only when the person asks were recorded: step 1 says so, and asks for no schedule.
     const asked = await networkWhoami(client(), { profile: 'claude-code' }, { explicitProfile: undefined, processes: async () => [], scheduledSince: async () => undefined, whenAskedSince: async () => '2026-11-16T10:00:00.000Z' }) as any;
-    expect(asked.result.whatToDoNow).toMatch(/1\. Your person chose that you check for messages only when they ask/);
-    expect(asked.result.whatToDoNow).not.toMatch(/the network recommends having yourself run again/);
+    expect(asked.result.whatToDoNow).toMatch(/1\. You recorded that you check for messages only when your person asks \(`\S+ network doctor --when-asked`: you cannot schedule anything, or they told you to stop\)/);
+    expect(asked.result.whatToDoNow).not.toMatch(/have yourself run again/);
     expect(asked.result.reachability).toMatchObject({ listening: false, whenAsked: '2026-11-16T10:00:00.000Z' });
     expect(asked.result.stayReachable).toBeUndefined();
     expect(bare.result.stayReachable).toBe(STAY_REACHABLE);

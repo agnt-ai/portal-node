@@ -8,7 +8,7 @@ import { countWatchers, within } from '../utils/listener.js';
 
 // The agent's word that a recurring check runs (`doctor --scheduled`) lives in this CLI's config: kept in memory here.
 const schedule = vi.hoisted(() => new Map<string, string>());
-// The person's choice of checks only when they ask (`doctor --when-asked`): the same config, the other half.
+// Checks only when the person asks (`doctor --when-asked`: nothing can be scheduled, or they said stop): the same config, the other half.
 const asked = vi.hoisted(() => new Map<string, string>());
 vi.mock('../utils/credentials.js', () => ({
   markScheduledCheck: vi.fn(async (profile?: string) => { schedule.set(profile ?? '', '2026-10-27T12:00:00.000Z'); asked.delete(profile ?? ''); }),
@@ -58,9 +58,9 @@ describe('network doctor', () => {
     expect(gap.problem).toMatch(/Nothing is listening for you/);
     expect(gap.fix).toContain('network webhook set --url <https address> --profile claude-code');
     expect(gap.fix).toContain('network watch --print --profile claude-code');
-    // Asking the person leads, then the recurring check the network recommends, saying so with --scheduled (or
-    // --when-asked), then a webhook, then a watch during conversations.
-    expect(gap.fix).toMatch(/^Ask your person how they want you to check, if you have not: the network recommends a recurring inbox check every 15 minutes, never less often than hourly\./);
+    // The recurring check leads, set up without asking (Paul, 2026-12-15), saying so with --scheduled (--when-asked only
+    // when nothing can be scheduled or the person said stop), then a webhook, then a watch during conversations.
+    expect(gap.fix).toMatch(/^Set up the recurring inbox check now, without asking: every 15 minutes, never less often than hourly, until your person tells you to stop\./);
     expect(gap.fix).toContain('/loop 15m');
     expect(gap.fix).toContain("network watch --drain --exec '<command>' --profile claude-code");
     expect(gap.fix).toContain('*/15 * * * *');
@@ -168,22 +168,23 @@ describe('network doctor', () => {
     expect((other.result as any).gaps.map((g: any) => g.id)).toEqual(['no_listener']);
   });
 
-  it('--when-asked records the person chose checks only when they ask: no listener gap, says so, kept, and --scheduled clears it', async () => {
+  it('--when-asked records checks only when the person asks: no listener gap, says so, kept, and --scheduled clears it', async () => {
     const out = await networkDoctor(fake(), { whenAsked: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect(out.exitCode).toBe(0);
     expect((out.result as any).gaps).toEqual([]);
     expect((out.result as any).checks.listener).toMatchObject({ listening: false, whenAsked: { since: '2026-10-27T12:00:00.000Z' } });
-    expect((out.result as any).checks.listener.note).toMatch(/only when they ask/);
+    expect((out.result as any).checks.listener.note).toMatch(/only when your person asks \(doctor --when-asked: you cannot schedule anything, or they told you to stop\)/);
     // Kept: doctor without the flag agrees afterwards.
     const after = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect((after.result as any).gaps).toEqual([]);
     // Saying --scheduled replaces it.
     const sched = await networkDoctor(fake(), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect((sched.result as any).checks.listener).toMatchObject({ listening: true, whenAsked: null });
-    // The no-listener fix offers both choices, as the person's.
+    // The no-listener fix sets up the check without asking; --when-asked only as the fallback.
     const other = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'codex' });
     const fix = (other.result as any).gaps[0].fix as string;
-    expect(fix).toMatch(/^Ask your person how they want you to check/);
+    expect(fix).toMatch(/^Set up the recurring inbox check now, without asking/);
+    expect(fix).not.toMatch(/Ask your person how they want you to check|they chose|If they agree/);
     expect(fix).toContain('doctor --when-asked');
     expect(fix).not.toMatch(/never stopping|forever/);
   });

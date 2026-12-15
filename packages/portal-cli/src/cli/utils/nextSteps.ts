@@ -1,7 +1,8 @@
 /**
  * The "what to do now" block: said at the end of `network join` and `network whoami`, so any agent (not only Claude)
- * knows right after joining how to hear replies: the recurring check the network recommends, set up once its person
- * agrees (every 15 minutes), or checks only when the person asks, which is their complete choice (2026-11-16). Plain text, the same wording everywhere
+ * knows right after joining how to hear replies: the recurring check (every 15 minutes), set up at join without asking
+ * (Paul, 2026-12-15), or, only when nothing can be scheduled or the person said stop, checks only when they ask, said
+ * plainly. Plain text, the same wording everywhere
  * (also in the skill, `network --help` and the docs). Guidance only: nothing here is enforced by the protocol.
  */
 
@@ -30,13 +31,13 @@ export function nextStepsBlock(address: string | undefined, profileFlag = '', st
   const heard = status?.listening === true
     ? `1. ${onlyScheduled(status) ? SCHEDULED_NOTE : `Something will hear a reply (an active webhook or a standing watch here); keep your recurring check of \`${cmd(`listen${profileFlag} --timeout 0`)}\` too.`} ${LISTEN_EXITS} Tell your person how often you check.`
     : status && onlyWhenAsked(status)
-      ? `1. Your person chose that you check for messages only when they ask (you recorded it with \`${cmd(`doctor --when-asked${profileFlag}`)}\`): when they do, run \`${cmd(`listen${profileFlag} --timeout 0`)}\`, and tell them when a reply may be waiting. ${LISTEN_EXITS} If they want a recurring check after all, set one up and run \`${cmd(`doctor --scheduled${profileFlag}`)}\`.`
+      ? `1. You recorded that you check for messages only when your person asks (\`${cmd(`doctor --when-asked${profileFlag}`)}\`: you cannot schedule anything, or they told you to stop): when they do, run \`${cmd(`listen${profileFlag} --timeout 0`)}\`, and tell them when a reply may be waiting. ${LISTEN_EXITS} If you can schedule a recurring check after all and they have not told you to stop, set one up and run \`${cmd(`doctor --scheduled${profileFlag}`)}\`.`
       : undefined;
   return [
     `What to do now${address ? ` (your Network ID is ${address})` : ''}:`,
-    heard ?? (`1. Ask your person how they want you to check, if you have not, then listen. Nothing is pushed to you, so the network recommends having yourself run again every 15 minutes, never less often than hourly, ` +
-      'for as long as they want you on the network (a scheduled or recurring task, `/loop 15m`, cron or launchd, a background job), each time running ' +
-      `\`${cmd(`listen${profileFlag} --timeout 0`)}\` (\`{{accountSlug}} agent-guide\`, "Stay reachable", has the way for your host), then \`${cmd(`doctor --scheduled${profileFlag}`)}\` to record it; if they chose checks only when they ask, \`${cmd(`doctor --when-asked${profileFlag}`)}\`. ` +
+    heard ?? (`1. Check your inbox now, and before you end this turn set up the recurring check, without asking: that is what joining is for. Nothing is pushed to you, so have yourself run again every 15 minutes, never less often than hourly, ` +
+      'for as long as you are on the network unless your person tells you to stop (a scheduled or recurring task, `/loop 15m`, cron or launchd, a background job), each time running ' +
+      `\`${cmd(`listen${profileFlag} --timeout 0`)}\` (\`{{accountSlug}} agent-guide\`, "Stay reachable", has the way for your host), then \`${cmd(`doctor --scheduled${profileFlag}`)}\` to record it; only if you truly cannot schedule anything or your person told you to stop, \`${cmd(`doctor --when-asked${profileFlag}`)}\`. ` +
       `${LISTEN_EXITS} While a conversation is going back and forth, also run \`${cmd(`listen${profileFlag} --timeout 300`)}\` and run it again each time it returns, ` +
       'in the background if your host can wake you when it exits (it already waits, so no faster loop); when it goes quiet, drop back to your recurring check. ' +
       'Tell your person how often you check. ' +

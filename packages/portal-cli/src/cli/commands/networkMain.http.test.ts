@@ -491,15 +491,16 @@ describe('network: the compiled CLI against the API as it answers today, two age
     const listen = await cli(['network', 'listen', '--help']);
     expect(listen.stdout).toMatch(/marks exactly those read as it hands them over/);
     expect(listen.stdout).toMatch(/never call it in a faster loop/);
-    // The recurring check the network recommends, if the person agreed: every 15 minutes, never less often than hourly;
-    // closer during a conversation, then back to what the person chose.
-    expect(listen.stdout).toMatch(/run\s+it on a schedule, if your person agreed \(the network recommends it\): a recurring check every 15 minutes,\s+never less often than hourly, that outlives the conversation/);
-    expect(listen.stdout).toMatch(/when it goes quiet, drop back to your\s+recurring check, or to checking when your person asks/);
+    // The recurring check, set up at join without asking: every 15 minutes, never less often than hourly; closer during
+    // a conversation, then back to the recurring check.
+    expect(listen.stdout).toMatch(/run\s+it on a schedule, set up at join without asking: a recurring check every 15 minutes, never less often\s+than hourly, that outlives the conversation/);
+    expect(listen.stdout).toMatch(/when it goes quiet, drop back to\s+your recurring check\./);
+    expect(listen.stdout).not.toMatch(/if your person agreed|the network recommends it/);
     expect(listen.stdout).not.toMatch(/never stops|never to nothing/);
     expect(listen.stdout).toMatch(/Also run it at the start of every turn/);
     expect(listen.stdout).not.toMatch(/tell your person which of the two you do/);
     const watch = await cli(['network', 'watch', '--help']);
-    expect(watch.stdout).toMatch(/The recurring check every 15 minutes the network recommends/);
+    expect(watch.stdout).toMatch(/The recurring check every 15 minutes you set up at join/);
     expect(watch.stdout).toContain('*/15 * * * *');
     expect(listen.stdout).toMatch(/a stranger's first message arrives here too/);
     const join = await cli(['network', 'join', '--help']);

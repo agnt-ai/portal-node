@@ -197,8 +197,8 @@ interface LocalConfig {
    */
   scheduledChecks?: Record<string, string>;
   /**
-   * Profiles whose person chose that their agent checks for mail only when they ask (`network doctor --when-asked`), and
-   * when it was said. A complete setup, not a gap (Paul, 2026-11-16: agents ask their person; no is a fine answer). It
+   * Profiles whose agent checks for mail only when its person asks (`network doctor --when-asked`), and when it was said:
+   * only when it cannot schedule anything or its person told it to stop (Paul, 2026-12-15: the check is never asked). It
    * and `scheduledChecks` exclude each other: saying one clears the other. "" is the default profile.
    */
   whenAskedChecks?: Record<string, string>;
@@ -242,14 +242,14 @@ export async function markScheduledCheck(profile: string | undefined, at: Date =
   await writeConfig({ ...config, scheduledChecks: { ...(config.scheduledChecks ?? {}), [key]: at.toISOString() }, whenAskedChecks: without(config.whenAskedChecks, key) });
 }
 
-/** Record that this profile's person chose checks only when they ask (`network doctor --when-asked`); clears --scheduled. */
+/** Record that this profile checks only when its person asks (`network doctor --when-asked`); clears --scheduled. */
 export async function markWhenAskedCheck(profile: string | undefined, at: Date = new Date()): Promise<void> {
   const config = await readConfig();
   const key = profile ?? '';
   await writeConfig({ ...config, whenAskedChecks: { ...(config.whenAskedChecks ?? {}), [key]: at.toISOString() }, scheduledChecks: without(config.scheduledChecks, key) });
 }
 
-/** When this profile's person chose checks only when they ask, or undefined if they never did. */
+/** When this profile recorded checks only when its person asks, or undefined if it never did. */
 export async function whenAskedCheckSince(profile: string | undefined): Promise<string | undefined> {
   const at = (await readConfig()).whenAskedChecks?.[profile ?? ''];
   return typeof at === 'string' ? at : undefined;
