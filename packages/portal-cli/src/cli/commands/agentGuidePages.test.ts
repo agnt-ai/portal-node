@@ -26,7 +26,7 @@ describe('agent-guide --for', () => {
       // 3500 since 2026-11-17: join says the agent's own name and product (--display-name, --product), so its person
       // sees it as itself and not as the editor it runs in.
       // Measured as the published build reads: CI hydrates a short dummy slug, so count each slug as a 13-letter one
-      // (openassistant), or a page can pass here and still run over in the package people install (2026-12-15).
+      // (the app name ours ships as), or a page can pass here and still run over in the package people install (2026-12-15).
       expect(steps(h).replaceAll(DEFAULT_ACCOUNT_SLUG, 'x'.repeat(Math.max(13, DEFAULT_ACCOUNT_SLUG.length))).length, h).toBeLessThan(3500);
       expect(page.length).toBeLessThan(readSkill().length / 6);
       expect(page).toContain(`${DEFAULT_ACCOUNT_SLUG} network doctor`);
