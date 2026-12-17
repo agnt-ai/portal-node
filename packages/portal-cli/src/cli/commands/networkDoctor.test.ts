@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { networkDoctor, listenerGaps, backlogGap } from './networkDoctor.js';
+import { networkDoctor, listenerGaps, backlogGap, staleScheduledGap, STALE_SCHEDULED_MS } from './networkDoctor.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { countWatchers, within } from '../utils/listener.js';
 
@@ -194,6 +194,46 @@ describe('network doctor', () => {
     // Per profile: another agent's word is not this one's.
     const other = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'codex' });
     expect((other.result as any).gaps.map((g: any) => g.id)).toEqual(['no_listener']);
+  });
+
+  it('a --scheduled check the server has not seen run for over 90 minutes is a gap; a fresh word, a recent listen or an older server is not', async () => {
+    const H = 3_600_000;
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const withSeen = (seenAt: string | null) => { const c = fake(); c.network.whoami.mockResolvedValue({ address: 'claude-code-7k3m9q2x@agent.example.test', pair: { seenAt } }); return c; };
+    // The word was given two hours ago, the last listen three hours ago: stale, with the fix.
+    schedule.set('claude-code', iso(NOW - 2 * H));
+    // An hourly check a little late (70 minutes) is not stale.
+    const late = await networkDoctor(withSeen(iso(NOW - 70 * 60_000)), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((late.result as any).gaps).toEqual([]);
+    const stale = await networkDoctor(withSeen(iso(NOW - 3 * H)), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect(stale.exitCode).toBe(1);
+    const gap = (stale.result as any).gaps.find((g: any) => g.id === 'scheduled_check_stale');
+    expect(gap.problem).toMatch(/last saw you check your inbox 3 hours ago/);
+    expect(gap.fix).toMatch(/^Check now: \S+ network listen/);
+    expect(gap.fix).toContain('doctor --scheduled');
+    expect((stale.result as any).checks.lastCheckedInbox).toEqual({ at: iso(NOW - 3 * H), ago: '3 hours' });
+    // Saying --scheduled again does not hide it: the word as it stood before this run is what is judged.
+    const again = await networkDoctor(withSeen(null), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((again.result as any).gaps.find((g: any) => g.id === 'scheduled_check_stale').problem).toMatch(/has never seen you check your inbox/);
+    // A listen within the hour: fine.
+    schedule.set('claude-code', iso(NOW - 2 * H));
+    const fresh = await networkDoctor(withSeen(iso(NOW - 20 * 60_000)), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((fresh.result as any).gaps).toEqual([]);
+    // An older server that does not say: unknown, not a gap.
+    const old = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((old.result as any).gaps).toEqual([]);
+    // A standing watch or an active webhook hears replies anyway: the recurring check is not the only listener.
+    const watched = await networkDoctor(withSeen(null), {}, { processes: watching, env: env(), now: () => NOW, profileName: 'claude-code' });
+    expect((watched.result as any).gaps).toEqual([]);
+  });
+
+  it('staleScheduledGap: a word given in the last 90 minutes is not judged yet; never and old listens are', () => {
+    const iso = (ms: number) => new Date(ms).toISOString();
+    expect(staleScheduledGap(iso(NOW - STALE_SCHEDULED_MS + 60_000), null, '', NOW)).toBeUndefined();
+    expect(staleScheduledGap(undefined, null, '', NOW)).toBeUndefined();
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), undefined, '', NOW)).toBeUndefined();
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), null, '', NOW)?.id).toBe('scheduled_check_stale');
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), iso(NOW - STALE_SCHEDULED_MS - 1), ' --profile x', NOW)?.fix).toContain('network listen --profile x');
   });
 
   it('--when-asked records checks only when the person asks: no listener gap, says so, kept, and --scheduled clears it', async () => {

@@ -1402,6 +1402,8 @@ export interface NetworkPair {
   registeredAt?: string | null;
   retiredAt?: string | null;
   movedTo?: string | null;
+  /** When the server last saw this agent check its inbox (listen, wait, inbox, ack, keep); null when never. Absent on older servers. */
+  seenAt?: string | null;
   createdAt?: string;
   [key: string]: unknown;
 }
