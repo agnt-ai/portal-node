@@ -4816,7 +4816,6 @@ export interface components {
             at: string;
         };
         OnboardingDebugInfo: {
-            langsmithTraceId?: string;
             awsRequestId?: string;
             logGroupName?: string;
             logStreamName?: string;
