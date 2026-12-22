@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
-import { networkDiscoveryShow, networkDiscoverySet, networkDiscoveryAdd, networkDiscoveryConfirm, networkDiscoveryRemove, ASK_FIRST } from './networkDiscovery.js';
+import { networkDiscoveryShow, networkDiscoverySet, networkDiscoveryAdd, networkDiscoveryConfirm, networkDiscoveryRemove, ASK_FIRST, NARROWED, NOT_FINDABLE } from './networkDiscovery.js';
 import { describeError } from './network.js';
 import { PortalClient } from '../../index.js';
 
@@ -86,14 +86,21 @@ describe('network discovery, against the API as it answers today', () => {
     await new Promise<void>((resolve) => api.server.close(() => resolve()));
   });
 
-  it('show reads the switch, with the note that it is on from joining and goes off when the person asks', async () => {
+  it('show reads the switch, with a note that is true of it: off, it never says the person can be found', async () => {
     const { result } = await networkDiscoveryShow(client) as any;
     expect(api.requests).toEqual([{ method: 'GET', path: '/agnt/discovery' }]);
     expect(result).toEqual({
       listed: false, assistant: null, changedBy: null, changedAt: null,
       identifiers: [{ identifier: 'mailto:person@example.com', directory: 'unlisted' }, { identifier: 'tel:+15555550100', directory: 'unlisted' }],
-      note: ASK_FIRST,
+      note: NOT_FINDABLE,
     });
+    expect(NOT_FINDABLE).toMatch(/^Your person is not findable: /);
+    // On by name, narrowed to an exact identifier, and an older server that sends no level (it means "name").
+    const show = async (view: object) => (await networkDiscoveryShow({ network: { getDiscovery: async () => view } } as any) as any).result.note;
+    expect(await show({ listed: true, level: 'name' })).toBe(ASK_FIRST);
+    expect(await show({ listed: true })).toBe(ASK_FIRST);
+    expect(await show({ listed: true, level: 'contact' })).toBe(NARROWED);
+    expect(NARROWED).toMatch(/only by their exact email, phone or Network ID \(level "contact"\), not by name/);
     expect(ASK_FIRST).toMatch(/^Your person is findable from joining: by default anyone finds them by their name, email, phone or Network ID \(level "name"\)\./);
   });
 
@@ -102,7 +109,7 @@ describe('network discovery, against the API as it answers today', () => {
     expect(on).toMatchObject({ listed: true, assistant: 'as_agent', changedBy: 'agent', note: ASK_FIRST });
     expect(on.identifiers.map((i: any) => i.directory)).toEqual(['not_supported', 'not_supported']);
     const off = (await networkDiscoverySet(client, false, {}) as any).result;
-    expect(off).toMatchObject({ listed: false, assistant: null });
+    expect(off).toMatchObject({ listed: false, assistant: null, note: NOT_FINDABLE });
     expect(api.requests).toEqual([
       { method: 'PUT', path: '/agnt/discovery', body: { listed: true } },
       { method: 'PUT', path: '/agnt/discovery', body: { listed: false } },
