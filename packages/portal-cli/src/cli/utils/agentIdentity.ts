@@ -16,6 +16,9 @@ export function guessProduct(env: NodeJS.ProcessEnv = process.env): string {
   return 'Agent';
 }
 
+/** The profile of a join whose runtime could not be named: a script, or a person finishing a join in their own terminal. */
+export const UNNAMED_PROFILE = 'agent';
+
 /** The agent's own profile name: claude-code, codex, cursor or agent. */
 export function agentProfileName(env: NodeJS.ProcessEnv = process.env): string {
   return guessProduct(env).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -23,7 +26,8 @@ export function agentProfileName(env: NodeJS.ProcessEnv = process.env): string {
 
 /** A detected agent with no profile of its own yet: it must join first, never borrow another profile. */
 export class NotJoinedError extends Error {
-  constructor(readonly profile: string) {
+  /** `elsewhere`: a join on this computer saved under the "agent" profile (run outside any known harness), if there is one. */
+  constructor(readonly profile: string, readonly elsewhere?: string) {
     super(`You haven't joined yet: run \`{{accountSlug}} network join --email <your user's email>\``);
     this.name = 'NotJoinedError';
   }
@@ -44,5 +48,5 @@ export async function networkProfile(explicit?: string, env: NodeJS.ProcessEnv =
   if (names.includes(own)) return own;
   // No agent detected: a script, or an agent join could not name. Its "agent" profile when it joined, else the default.
   if (guessProduct(env) === 'Agent') return undefined;
-  throw new NotJoinedError(own);
+  throw new NotJoinedError(own, names.includes(UNNAMED_PROFILE) ? UNNAMED_PROFILE : undefined);
 }

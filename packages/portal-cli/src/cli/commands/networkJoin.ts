@@ -24,7 +24,7 @@
 import { randomBytes } from 'node:crypto';
 import { publicRequest, AgntApiError } from '../../HttpClient.js';
 import { PortalClient } from '../../index.js';
-import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, type PendingKeyRequest } from '../utils/credentials.js';
+import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
 import { DEFAULT_API_URL, envProfileName, apiUrlProblem, apiUrlWarning, resolveApiUrl, resolveDefaultAccountSlug } from '../../defaults.js';
 import { signupFieldsFrom, verifyErrorHint, flagWord, type LoginOptions } from './login.js';
 import { NetworkUsageError, connectContactsStep } from './network.js';
@@ -141,8 +141,9 @@ export const IDENTITY_ASK =
  * What the agent said of itself: `asked` when it left out --display-name or --product, and then `shown`, what its person
  * will see (marked a guess when the product was guessed) and how to fix it.
  */
-export function identityOf(opts: Pick<JoinOptions, 'displayName' | 'product'>, displayName: string, product: string) {
-  const productGiven = !!opts.product?.trim();
+export function identityOf(opts: Pick<JoinOptions, 'displayName' | 'product'>, displayName: string, product: string, productRemembered = false) {
+  // A product step 1 chose in the agent's own harness is the agent's, not a guess from the person's terminal.
+  const productGiven = !!opts.product?.trim() || productRemembered;
   const nameGiven = !!opts.displayName?.trim();
   if (productGiven && nameGiven) return { asked: false as const };
   return {
@@ -252,7 +253,17 @@ async function claimPendingKey(profileName: string, pending: PendingKeyRequest, 
 export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown; exitCode?: number; notice?: string }> {
   // The agent's own profile (claude-code, codex, ...), never the shared default: two agents on one computer
   // never share keys, and a profile made earlier by hand is never picked up. --profile wins.
-  const profileName = opts.profile?.trim() || envProfileName() || agentProfileName();
+  const chosen = opts.profile?.trim() || envProfileName();
+  // Step 2 run where no harness is detected, after a step 1 that named one (the agent asked for the code in its
+  // harness; its person types the finishing command in their own terminal): save under the profile step 1 chose and
+  // sign up as its product, or the key lands under "agent", the agent that asked is told it has not joined, and it
+  // shows as "Agent" (2026-12-22, a cold agent). A detected harness always keeps its own profile: what another agent
+  // on this computer started is never taken over.
+  const remembered = opts.code && opts.email?.trim() && guessProduct() === 'Agent'
+    ? await pendingJoinProfile(opts.email).catch(() => undefined) : undefined;
+  // With a profile named by hand, the remembered product still applies when it is that same profile's join.
+  const fromStepOne = remembered && (!chosen || chosen === remembered.profile) ? remembered : undefined;
+  const profileName = chosen || fromStepOne?.profile || agentProfileName();
   // A profile chosen by hand is not the one a bare command finds: every command needs it then.
   const profileNote = opts.profile ? ` Add ${flagWord('--profile', opts.profile)} to every command you run.` : '';
 
@@ -294,14 +305,16 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   const urlProblem = apiUrlProblem(apiUrl);
   if (urlProblem) throw new NetworkUsageError(urlProblem);
   const purpose = (opts.purpose?.trim().toLowerCase() || 'network') as AgentSignupPurpose;
-  const product = opts.product?.trim() || guessProduct();
+  const product = opts.product?.trim() || fromStepOne?.product || guessProduct();
   const displayName = opts.displayName?.trim() || product;
-  const identity = identityOf(opts, displayName, product);
+  const identity = identityOf(opts, displayName, product, !opts.product?.trim() && !!fromStepOne?.product);
   const timezone = opts.timezone?.trim() || systemTimezone();
 
   // Step 1: email the code and say what to ask. Never waits for input.
   if (!opts.code) {
     await publicRequest(apiUrl, '/portal/auth/agent/start', { email, account });
+    // The profile this join saves under, for a step 2 run from another program. Never a reason to fail the step.
+    await setPendingJoinProfile(email, { profile: profileName, product }).catch(() => undefined);
     const sentAt = new Date().toISOString();
     const warning = apiUrlWarning(apiUrl);
     return {
@@ -369,6 +382,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   }
   const issued = result as AgentAuthVerifyResult;
   await saveProfile(profileName, { apiUrl, apiKey: issued.apiKey, apiKeyId: issued.apiKeyId, account });
+  await setPendingJoinProfile(email, undefined).catch(() => undefined);
 
   if (!issued.agnt) {
     // The server took no agent (no `agnt` in its answer): the {{accountName}} Network is off for this app.

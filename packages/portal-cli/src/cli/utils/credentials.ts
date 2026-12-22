@@ -209,6 +209,46 @@ interface LocalConfig {
    * profile.
    */
   aboutCleared?: Record<string, { address: string; at: string }>;
+  /**
+   * Joins whose code was asked for and not yet used, by email: the profile and product step 1 chose, and when, for a
+   * step 2 run from another program (networkJoin.ts says why). Entries older than PENDING_JOIN_MS are ignored and dropped.
+   */
+  pendingJoins?: Record<string, PendingJoin & { at: string }>;
+}
+
+/** What a join's first step chose, for a second step run from a program that cannot be named. */
+export interface PendingJoin { profile: string; product?: string }
+
+/** How long a join's first step names the profile for its second: an hour, well past the code's ten minutes and a resend or two. */
+export const PENDING_JOIN_MS = 60 * 60 * 1000;
+
+/** Whether a join noted at `at` is still recent; one dated in the future (a clock set back) is not. */
+const joinIsRecent = (at: string | undefined, now: Date): boolean => {
+  const age = now.getTime() - Date.parse(at ?? '');
+  return age >= 0 && age < PENDING_JOIN_MS;
+};
+
+const joinKey = (email: string): string => email.trim().toLowerCase();
+
+/** What the first join step chose for this email (its profile, and its product when it had one), while it is recent; undefined otherwise. */
+export async function pendingJoinProfile(email: string, now: Date = new Date()): Promise<PendingJoin | undefined> {
+  const entry = (await readConfig()).pendingJoins?.[joinKey(email)];
+  if (!entry || typeof entry.profile !== 'string' || !entry.profile) return undefined;
+  if (!joinIsRecent(entry.at, now)) return undefined;
+  return { profile: entry.profile, ...(typeof entry.product === 'string' && entry.product ? { product: entry.product } : {}) };
+}
+
+/** Remember (or, with undefined, forget) what a join for this email saves under and signs up as. Stale entries are dropped. */
+export async function setPendingJoinProfile(email: string, join: PendingJoin | undefined, now: Date = new Date()): Promise<void> {
+  const config = await readConfig();
+  const kept: Record<string, PendingJoin & { at: string }> = {};
+  for (const [k, v] of Object.entries(config.pendingJoins ?? {})) {
+    if (k !== joinKey(email) && joinIsRecent(v?.at, now)) kept[k] = v;
+  }
+  if (join) kept[joinKey(email)] = { profile: join.profile, ...(join.product ? { product: join.product } : {}), at: now.toISOString() };
+  if (!join && !config.pendingJoins) return;
+  const { pendingJoins: _old, ...rest } = config;
+  await writeConfig(Object.keys(kept).length ? { ...rest, pendingJoins: kept } : rest);
 }
 
 async function readConfig(): Promise<LocalConfig> {

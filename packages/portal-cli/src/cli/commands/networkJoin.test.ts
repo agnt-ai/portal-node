@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { networkJoin, pickUsername, guessProduct, randomSuffix, SUFFIX_ALPHABET, usernameOf, defaultUsername, IDENTITY_ASK } from './networkJoin.js';
 import { NetworkUsageError, describeError } from './network.js';
-import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest } from '../utils/credentials.js';
+import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, listProfileNames, pendingJoinProfile, setPendingJoinProfile } from '../utils/credentials.js';
 import { DEFAULT_ACCOUNT_NAME } from '../../defaults.js';
 import { builtInFirstCard, builtInTellUser } from '../utils/firstCard.js';
 import { NETWORK_CORE } from '../networkCore.js';
@@ -16,6 +16,9 @@ vi.mock('../utils/credentials.js', () => ({
   resolveProfile: vi.fn(),
   pendingKeyRequest: vi.fn().mockResolvedValue(undefined),
   setPendingKeyRequest: vi.fn().mockResolvedValue(undefined),
+  listProfileNames: vi.fn().mockResolvedValue([]),
+  pendingJoinProfile: vi.fn().mockResolvedValue(undefined),
+  setPendingJoinProfile: vi.fn().mockResolvedValue(undefined),
 }));
 
 const ADDRESS = 'claude-code-7k3m9q2x@agent.example.test';
@@ -68,6 +71,9 @@ describe('network join', () => {
     vi.mocked(resolveProfile).mockReset().mockRejectedValue(new Error('No profile'));
     vi.mocked(pendingKeyRequest).mockReset().mockResolvedValue(undefined);
     vi.mocked(setPendingKeyRequest).mockClear();
+    vi.mocked(listProfileNames).mockReset().mockResolvedValue([]);
+    vi.mocked(pendingJoinProfile).mockReset().mockResolvedValue(undefined);
+    vi.mocked(setPendingJoinProfile).mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
 
@@ -162,6 +168,86 @@ describe('network join', () => {
     expect(result.tellUser).not.toContain(keys);
   });
 
+  describe('step 2 run in the person\'s own terminal, after a step 1 in the agent\'s harness', () => {
+    const asClaudeCode = () => { vi.stubEnv('AGNT_CLI_PROFILE', ''); vi.stubEnv('NETWORK_CLI_PROFILE', ''); vi.stubEnv('CLAUDECODE', '1'); };
+    const asPlainTerminal = () => {
+      vi.stubEnv('AGNT_CLI_PROFILE', ''); vi.stubEnv('NETWORK_CLI_PROFILE', ''); vi.stubEnv('CLAUDECODE', ''); vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', '');
+      for (const n of Object.keys(process.env)) if (n.startsWith('CODEX_') || n.startsWith('CURSOR_')) vi.stubEnv(n, undefined as any);
+    };
+    const sentBody = (fetchMock: any) => JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('step 1 remembers the profile and the product it chose for that email', async () => {
+      asClaudeCode();
+      global.fetch = vi.fn().mockResolvedValue(answer(200, { ok: true })) as any;
+      await networkJoin({ email: 'person@example.com' });
+      expect(setPendingJoinProfile).toHaveBeenCalledWith('person@example.com', { profile: 'claude-code', product: 'Claude Code' });
+    });
+
+    it('step 2 where no harness is detected saves under step 1\'s profile and signs up as its product, then forgets the note', async () => {
+      asPlainTerminal();
+      vi.mocked(pendingJoinProfile).mockResolvedValue({ profile: 'claude-code', product: 'Claude Code' });
+      const fetchMock = vi.fn().mockResolvedValue(answer(200, joined('person-agent')));
+      global.fetch = fetchMock as any;
+      const { result } = await networkJoin({ email: 'person@example.com', code: '123456' }) as any;
+      expect(result.status).toBe('joined');
+      expect(pendingJoinProfile).toHaveBeenCalledWith('person@example.com');
+      expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('claude-code');
+      // Not "Agent": the person sees the agent that asked, and a search for its name finds it.
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Claude Code', displayName: 'Claude Code' });
+      expect(setPendingJoinProfile).toHaveBeenCalledWith('person@example.com', undefined);
+    });
+
+    it('a product given on the finishing command wins over the remembered one', async () => {
+      asPlainTerminal();
+      vi.mocked(pendingJoinProfile).mockResolvedValue({ profile: 'claude-code', product: 'Claude Code' });
+      const fetchMock = vi.fn().mockResolvedValue(answer(200, joined('person-agent')));
+      global.fetch = fetchMock as any;
+      await networkJoin({ email: 'person@example.com', code: '123456', product: 'Muse', displayName: 'Jo' });
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Muse', displayName: 'Jo' });
+    });
+
+    it('with nothing remembered, step 2 keeps the profile of where it runs; --profile always wins', async () => {
+      asPlainTerminal();
+      global.fetch = vi.fn().mockResolvedValue(answer(200, joined('person-agent'))) as any;
+      await networkJoin({ email: 'person@example.com', code: '123456' });
+      expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('agent');
+      vi.mocked(saveProfile).mockClear();
+      vi.mocked(pendingJoinProfile).mockResolvedValue({ profile: 'claude-code', product: 'Claude Code' });
+      await networkJoin({ email: 'person@example.com', code: '123456', profile: 'mine' });
+      expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('mine');
+    });
+
+    it('a detected harness always keeps its own profile and product: what another agent (or the person) started is never taken over', async () => {
+      // The person ran step 1 in their terminal ("agent"), or Codex did ("codex"); Claude Code finishes with the code.
+      asClaudeCode();
+      for (const started of [{ profile: 'agent', product: 'Agent' }, { profile: 'codex', product: 'Codex' }]) {
+        vi.mocked(saveProfile).mockClear();
+        vi.mocked(pendingJoinProfile).mockReset().mockResolvedValue(started);
+        const fetchMock = vi.fn().mockResolvedValue(answer(200, joined('person-agent')));
+        global.fetch = fetchMock as any;
+        await networkJoin({ email: 'person@example.com', code: '123456' });
+        expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('claude-code');
+        expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Claude Code' });
+        expect(pendingJoinProfile).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a profile named by hand keeps the remembered product when it is that same join; another profile\'s join does not lend its product', async () => {
+      asPlainTerminal();
+      vi.mocked(pendingJoinProfile).mockResolvedValue({ profile: 'second', product: 'Claude Code' });
+      const fetchMock = vi.fn().mockResolvedValue(answer(200, joined('person-agent')));
+      global.fetch = fetchMock as any;
+      const { result } = await networkJoin({ email: 'person@example.com', code: '123456', profile: 'second' }) as any;
+      expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('second');
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Claude Code' });
+      // Remembered from the agent's own harness: not called a guess from this (the person's) environment.
+      expect(JSON.stringify(result)).not.toMatch(/guessed from this environment/);
+      await networkJoin({ email: 'person@example.com', code: '123456', profile: 'other' });
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Agent' });
+    });
+  });
+
   it('a joined agent whose server is down is told so, never signed up again (that would orphan its Network ID)', async () => {
     vi.mocked(resolveProfile).mockResolvedValue({ apiUrl: 'https://api.example.test', apiKey: 'ak' });
     vi.stubEnv('AGNT_CLI_PROFILE', 'codex');
@@ -239,6 +325,7 @@ describe('network join', () => {
     expect(result.next).not.toMatch(/schedule nothing|they agreed|what they chose|how they want you to use this network/);
     // tellUser covers what the card asks the agent to say: its line, that it checks now and every 15 minutes, what it does alone.
     for (const point of ['with person@example.com', 'your Network ID is codex-7k3m9q2x@agent.example.test,', 'the name they are found by and what your profile line says, and that they can change either',
+      'that by default other agents can find them by that name or their email, or by a phone number they have confirmed, that they can narrow this or turn it off any time, and that if they already narrowed it or turned it off, that choice stands',
       'that you check for messages now and every 15 minutes', 'how that lasts beyond this session, and that they can tell you to check less often or stop',
       'if you cannot schedule anything, that you only see messages when they ask you to check', 'as they chose or, until they say, as the network recommends', 'Then ask whom you should message']) expect(result.tellUser).toContain(point);
     expect(result.tellUser).not.toMatch(/OK once/);

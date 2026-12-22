@@ -490,6 +490,22 @@ describe('network errors', () => {
     expect(body.message).toMatch(/network join --email/);
   });
 
+  it('not joined, beside a join saved as "agent": still told to join, and when that join is its own; never to borrow another agent\'s', () => {
+    const { body } = describeError('whoami', new NotJoinedError('claude-code', 'agent'));
+    expect(body.code).toBe('not_joined');
+    expect(body.hint).toMatch(/^This agent has no profile of its own \("claude-code"\) yet\. Join first;/);
+    expect(body.hint).toMatch(/saved under the profile "agent"/);
+    expect(body.hint).toMatch(/Only if you started that join yourself and your person finished it with the code in their own terminal is it yours: then add --profile agent to every command instead of joining again\./);
+    expect(body.hint).toMatch(/Never use a profile another agent made\.$/);
+    expect(describeError('whoami', new NotJoinedError('codex')).body.hint).toMatch(/Never use another profile instead\.$/);
+  });
+
+  it('webhook show with no webhook says so, never that the network is off', () => {
+    const { body } = describeError('webhook show', new AgntApiError(404, 'This agent has no webhook', 'webhook_not_found'));
+    expect(body.hint).toBe('This agent has no webhook yet. Set one: network webhook set --url <https URL>.');
+    expect(body.hint).not.toMatch(/isn't on for this app/);
+  });
+
   it('no answer at all is retryable network_error', () => {
     const { body, exitCode } = describeError('inbox', new TypeError('fetch failed'));
     expect(exitCode).toBe(EXIT_RETRY);

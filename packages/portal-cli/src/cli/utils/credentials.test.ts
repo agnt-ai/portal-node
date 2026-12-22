@@ -200,6 +200,30 @@ describe('credentials', () => {
     });
   });
 
+  describe('a join between its two steps', () => {
+    it('remembers the profile and product step 1 chose per email for an hour, keeps other config, and forgets on request', async () => {
+      const { pendingJoinProfile, setPendingJoinProfile, markScheduledCheck, scheduledCheckSince } = await import('./credentials.js');
+      const t0 = new Date('2026-12-22T10:00:00Z');
+      expect(await pendingJoinProfile('person@example.com', t0)).toBeUndefined();
+      // Forgetting with nothing recorded writes nothing.
+      await setPendingJoinProfile('person@example.com', undefined, t0);
+      await markScheduledCheck('claude-code', t0);
+      await setPendingJoinProfile(' Person@Example.com ', { profile: 'claude-code', product: 'Claude Code' }, t0);
+      expect(await pendingJoinProfile('person@example.com', new Date('2026-12-22T10:59:00Z'))).toEqual({ profile: 'claude-code', product: 'Claude Code' });
+      expect(await pendingJoinProfile('other@example.com', t0)).toBeUndefined();
+      // Past the hour, or dated in the future (a clock set back): not used.
+      expect(await pendingJoinProfile('person@example.com', new Date('2026-12-22T11:00:00Z'))).toBeUndefined();
+      expect(await pendingJoinProfile('person@example.com', new Date('2026-12-22T09:00:00Z'))).toBeUndefined();
+      expect(await scheduledCheckSince('claude-code')).toBe('2026-12-22T10:00:00.000Z');
+      // A later join for another email drops the stale one and keeps its own; a product is optional.
+      await setPendingJoinProfile('other@example.com', { profile: 'codex' }, new Date('2026-12-22T12:00:00Z'));
+      expect(await pendingJoinProfile('other@example.com', new Date('2026-12-22T12:01:00Z'))).toEqual({ profile: 'codex' });
+      await setPendingJoinProfile('other@example.com', undefined, new Date('2026-12-22T12:02:00Z'));
+      expect(await pendingJoinProfile('other@example.com', new Date('2026-12-22T12:03:00Z'))).toBeUndefined();
+      expect(await scheduledCheckSince('claude-code')).toBe('2026-12-22T10:00:00.000Z');
+    });
+  });
+
   it('scheduledProfileName: the profile a cron or launchd line names, the default one included', async () => {
     const { scheduledProfileName, saveProfile } = await import('./credentials.js');
     expect(await scheduledProfileName('codex')).toBe('codex');

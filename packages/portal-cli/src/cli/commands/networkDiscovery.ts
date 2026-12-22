@@ -7,6 +7,7 @@
  */
 
 import type { PortalClient } from '../../index.js';
+import type { NetworkDiscovery } from '../../types.js';
 import { runNetworkVerb, NetworkUsageError } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
@@ -20,11 +21,23 @@ export interface DiscoveryOptions {
 
 export const DISCOVERY_LEVELS = ['name', 'contact'] as const;
 
-/** Said with every answer, so an agent never takes the switch as its own to flip. */
+/** Said while the person is found by name too, so an agent never takes the switch as its own to flip. */
 export const ASK_FIRST = 'Your person is findable from joining: by default anyone finds them by their name, email, phone or Network ID (level "name"). Tell your person; change it (--level contact: only by an exact email, phone or Network ID) or turn it off when they ask.';
 
+/** The same while they are found only by an exact email, phone or Network ID. */
+export const NARROWED = 'Your person is findable only by their exact email, phone or Network ID (level "contact"), not by name. Tell your person; change it or turn it off when they ask.';
+
+/** The same while discovery is off, which a first join also reads as until the server has listed the person. */
+export const NOT_FINDABLE = 'Discovery is off right now: a search by your person\'s name, email or phone finds nobody. Right after a first join it can take a moment to turn on. Leave it off unless they ask.';
+
+/** The note that is true of the switch as it is now. */
+const noteFor = ({ listed, level }: NetworkDiscovery): string =>
+  !listed ? NOT_FINDABLE : level === 'contact' ? NARROWED : ASK_FIRST;
+
+const withNote = (discovery: NetworkDiscovery) => ({ result: { ...discovery, note: noteFor(discovery) } });
+
 export async function networkDiscoveryShow(client: PortalClient) {
-  return { result: { ...(await client.network.getDiscovery()), note: ASK_FIRST } };
+  return withNote(await client.network.getDiscovery());
 }
 
 export async function networkDiscoverySet(client: PortalClient, listed: boolean, opts: DiscoveryOptions) {
@@ -32,7 +45,7 @@ export async function networkDiscoverySet(client: PortalClient, listed: boolean,
   if (level !== undefined && !(DISCOVERY_LEVELS as readonly string[]).includes(level)) {
     throw new NetworkUsageError('--level is name (anyone, by name too) or contact (only by an exact email, phone or Network ID); `discovery off` is nobody.');
   }
-  return { result: { ...(await client.network.setDiscovery(listed, { assistant: opts.assistant, level: level as 'name' | 'contact' | undefined })), note: ASK_FIRST } };
+  return withNote(await client.network.setDiscovery(listed, { assistant: opts.assistant, level: level as 'name' | 'contact' | undefined }));
 }
 
 /** The flags a follow-up command needs to act as the same profile and assistant. */
