@@ -490,12 +490,13 @@ describe('network errors', () => {
     expect(body.message).toMatch(/network join --email/);
   });
 
-  it('not joined, beside a join saved as "agent": the hint says how to use it if it is this agent\'s, never to borrow another\'s', () => {
+  it('not joined, beside a join saved as "agent": still told to join, and when that join is its own; never to borrow another agent\'s', () => {
     const { body } = describeError('whoami', new NotJoinedError('claude-code', 'agent'));
     expect(body.code).toBe('not_joined');
+    expect(body.hint).toMatch(/^This agent has no profile of its own \("claude-code"\) yet\. Join first;/);
     expect(body.hint).toMatch(/saved under the profile "agent"/);
-    expect(body.hint).toMatch(/If that join was yours, add --profile agent to every command/);
-    expect(body.hint).toMatch(/never use a profile that is not yours/);
+    expect(body.hint).toMatch(/Only if you started that join yourself and your person finished it with the code in their own terminal is it yours: then add --profile agent to every command instead of joining again\./);
+    expect(body.hint).toMatch(/Never use a profile another agent made\.$/);
     expect(describeError('whoami', new NotJoinedError('codex')).body.hint).toMatch(/Never use another profile instead\.$/);
   });
 

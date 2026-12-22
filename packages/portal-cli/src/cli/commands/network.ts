@@ -253,7 +253,7 @@ export function describeError(verb: string, err: unknown): { body: NetworkCliErr
       body: {
         code: 'not_joined', message: err.message, status: null, retryable: false,
         hint: err.elsewhere
-          ? `This agent has no profile of its own ("${err.profile}") yet, but a join on this computer is saved under the profile "${err.elsewhere}" (a join run outside your harness, such as your person finishing it in their own terminal, is saved there). If that join was yours, add ${flagWord('--profile', err.elsewhere)} to every command (\`{{accountSlug}} network whoami ${flagWord('--profile', err.elsewhere)}\` shows whose it is). If it is another agent's, join yourself; never use a profile that is not yours.`
+          ? `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. One thing to check before you do: a join on this computer is saved under the profile "${err.elsewhere}", which is where a join finished outside any known harness lands. Only if you started that join yourself and your person finished it with the code in their own terminal is it yours: then add ${flagWord('--profile', err.elsewhere)} to every command instead of joining again. Never use a profile another agent made.`
           : `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. Never use another profile instead.`,
       },
       exitCode: 1,
