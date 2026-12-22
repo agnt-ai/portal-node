@@ -94,7 +94,7 @@ describe('network discovery, against the API as it answers today', () => {
       identifiers: [{ identifier: 'mailto:person@example.com', directory: 'unlisted' }, { identifier: 'tel:+15555550100', directory: 'unlisted' }],
       note: NOT_FINDABLE,
     });
-    expect(NOT_FINDABLE).toMatch(/^Your person is not findable: /);
+    expect(NOT_FINDABLE).toBe('Discovery is off right now: a search by your person\'s name, email or phone finds nobody. Right after a first join it can take a moment to turn on. Leave it off unless they ask.');
     // On by name, narrowed to an exact identifier, and an older server that sends no level (it means "name").
     const show = async (view: object) => (await networkDiscoveryShow({ network: { getDiscovery: async () => view } } as any) as any).result.note;
     expect(await show({ listed: true, level: 'name' })).toBe(ASK_FIRST);

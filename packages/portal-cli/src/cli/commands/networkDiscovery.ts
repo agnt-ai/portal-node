@@ -27,10 +27,10 @@ export const ASK_FIRST = 'Your person is findable from joining: by default anyon
 /** The same while they are found only by an exact email, phone or Network ID. */
 export const NARROWED = 'Your person is findable only by their exact email, phone or Network ID (level "contact"), not by name. Tell your person; change it or turn it off when they ask.';
 
-/** The same while discovery is off: nothing here says they can be found. */
-export const NOT_FINDABLE = 'Your person is not findable: a search by their name, email or phone finds nobody. Do not tell them others can find them, and leave it off unless they ask.';
+/** The same while discovery is off, which a first join also reads as until the server has listed the person. */
+export const NOT_FINDABLE = 'Discovery is off right now: a search by your person\'s name, email or phone finds nobody. Right after a first join it can take a moment to turn on. Leave it off unless they ask.';
 
-/** The note that is true of the switch as it is now: `tellUser` sends the agent here to see whether its person can be found. */
+/** The note that is true of the switch as it is now. */
 const noteFor = ({ listed, level }: NetworkDiscovery): string =>
   !listed ? NOT_FINDABLE : level === 'contact' ? NARROWED : ASK_FIRST;
 
