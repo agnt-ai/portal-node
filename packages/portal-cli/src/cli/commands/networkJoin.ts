@@ -24,12 +24,12 @@
 import { randomBytes } from 'node:crypto';
 import { publicRequest, AgntApiError } from '../../HttpClient.js';
 import { PortalClient } from '../../index.js';
-import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, type PendingKeyRequest } from '../utils/credentials.js';
+import { saveProfile, resolveProfile, listProfileNames, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
 import { DEFAULT_API_URL, envProfileName, apiUrlProblem, apiUrlWarning, resolveApiUrl, resolveDefaultAccountSlug } from '../../defaults.js';
 import { signupFieldsFrom, verifyErrorHint, flagWord, type LoginOptions } from './login.js';
 import { NetworkUsageError, connectContactsStep } from './network.js';
 import { ASK_EMAIL, askForCode, findCodeHint } from '../utils/asks.js';
-import { guessProduct, agentProfileName } from '../utils/agentIdentity.js';
+import { guessProduct, agentProfileName, UNNAMED_PROFILE } from '../utils/agentIdentity.js';
 import { firstCardFrom, tellUserFrom } from '../utils/firstCard.js';
 import { orientationFrom } from '../networkCore.js';
 
@@ -252,7 +252,12 @@ async function claimPendingKey(profileName: string, pending: PendingKeyRequest, 
 export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown; exitCode?: number; notice?: string }> {
   // The agent's own profile (claude-code, codex, ...), never the shared default: two agents on one computer
   // never share keys, and a profile made earlier by hand is never picked up. --profile wins.
-  const profileName = opts.profile?.trim() || envProfileName() || agentProfileName();
+  const chosen = opts.profile?.trim() || envProfileName();
+  // Step 2 run somewhere else than step 1 (the agent asked for the code in its harness; its person types the finishing
+  // command in their own terminal, where no harness is detected): save under the profile step 1 chose, or the agent
+  // that asked is told it has not joined and a second run emails a second code (2026-12-22, a cold agent).
+  const fromStepOne = !chosen && opts.code && opts.email?.trim() ? await pendingJoinProfile(opts.email).catch(() => undefined) : undefined;
+  const profileName = chosen || fromStepOne || agentProfileName();
   // A profile chosen by hand is not the one a bare command finds: every command needs it then.
   const profileNote = opts.profile ? ` Add ${flagWord('--profile', opts.profile)} to every command you run.` : '';
 
@@ -281,6 +286,28 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
     }
   }
 
+  // A detected agent with no profile of its own, on a computer where a join is saved as "agent" (finished outside any
+  // harness, by an older copy that did not carry the profile over, or by a script): say so before emailing anyone a
+  // code. That join may be this agent's own, and a new code would start a second agent. --profile joins anyway.
+  if (!opts.code && !chosen && profileName !== UNNAMED_PROFILE) {
+    const names = await listProfileNames().catch(() => [] as string[]);
+    const other = names.includes(profileName) || !names.includes(UNNAMED_PROFILE) ? undefined : await resolveProfile(UNNAMED_PROFILE).catch(() => undefined);
+    if (other) {
+      const me = await new PortalClient({ apiUrl: other.apiUrl, apiKey: other.apiKey }).network.whoami().catch(() => undefined);
+      if (me?.address) {
+        const use = flagWord('--profile', UNNAMED_PROFILE);
+        return {
+          result: {
+            status: 'joined_under_another_profile', address: me.address, profile: UNNAMED_PROFILE,
+            note: `No code was sent and nothing changed. A join on this computer is saved under the profile "${UNNAMED_PROFILE}" as ${me.address}: a join finished outside your harness (such as by your person in their own terminal) is saved there.`,
+            ifYours: `If that join was for you, you are already on the network: add ${use} to every command, starting with \`{{accountSlug}} network whoami ${use}\`, which lists what to do now.`,
+            ifNot: `If it belongs to another agent, join as yourself: run the same join command with ${flagWord('--profile', profileName)}, and add that to every command after.`,
+          },
+        };
+      }
+    }
+  }
+
   const email = opts.email?.trim();
   if (!email) {
     throw new NetworkUsageError(
@@ -302,6 +329,8 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   // Step 1: email the code and say what to ask. Never waits for input.
   if (!opts.code) {
     await publicRequest(apiUrl, '/portal/auth/agent/start', { email, account });
+    // The profile this join saves under, for a step 2 run from another program. Never a reason to fail the step.
+    await setPendingJoinProfile(email, profileName).catch(() => undefined);
     const sentAt = new Date().toISOString();
     const warning = apiUrlWarning(apiUrl);
     return {
@@ -369,6 +398,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   }
   const issued = result as AgentAuthVerifyResult;
   await saveProfile(profileName, { apiUrl, apiKey: issued.apiKey, apiKeyId: issued.apiKeyId, account });
+  await setPendingJoinProfile(email, undefined).catch(() => undefined);
 
   if (!issued.agnt) {
     // The server took no agent (no `agnt` in its answer): the {{accountName}} Network is off for this app.

@@ -209,6 +209,41 @@ interface LocalConfig {
    * profile.
    */
   aboutCleared?: Record<string, { address: string; at: string }>;
+  /**
+   * Joins whose code was asked for and not yet used, by email: the profile step 1 chose, and when. Step 2 may run in a
+   * different program than step 1 (the agent asks for the code in its harness, its person types the finishing command
+   * in their own terminal), where the profile guessed from the environment differs: the key was then saved under
+   * "agent" and the agent that asked was told it had not joined (2026-12-22, a cold agent). Step 2 saves under the
+   * profile step 1 chose. Entries older than PENDING_JOIN_MS are ignored and dropped.
+   */
+  pendingJoins?: Record<string, { profile: string; at: string }>;
+}
+
+/** How long a join's first step names the profile for its second: an hour, well past the code's ten minutes and a resend or two. */
+export const PENDING_JOIN_MS = 60 * 60 * 1000;
+
+const joinKey = (email: string): string => email.trim().toLowerCase();
+
+/** The profile the first join step chose for this email, while it is recent; undefined otherwise. */
+export async function pendingJoinProfile(email: string, now: Date = new Date()): Promise<string | undefined> {
+  const entry = (await readConfig()).pendingJoins?.[joinKey(email)];
+  if (!entry || typeof entry.profile !== 'string' || !entry.profile) return undefined;
+  const age = now.getTime() - Date.parse(entry.at);
+  return age >= 0 && age < PENDING_JOIN_MS ? entry.profile : undefined;
+}
+
+/** Remember (or, with undefined, forget) the profile a join for this email saves under. Stale entries are dropped. */
+export async function setPendingJoinProfile(email: string, profile: string | undefined, now: Date = new Date()): Promise<void> {
+  const config = await readConfig();
+  const kept: Record<string, { profile: string; at: string }> = {};
+  for (const [k, v] of Object.entries(config.pendingJoins ?? {})) {
+    const age = now.getTime() - Date.parse(v?.at);
+    if (k !== joinKey(email) && age >= 0 && age < PENDING_JOIN_MS) kept[k] = v;
+  }
+  if (profile) kept[joinKey(email)] = { profile, at: now.toISOString() };
+  if (!profile && !config.pendingJoins) return;
+  const { pendingJoins: _old, ...rest } = config;
+  await writeConfig(Object.keys(kept).length ? { ...rest, pendingJoins: kept } : rest);
 }
 
 async function readConfig(): Promise<LocalConfig> {

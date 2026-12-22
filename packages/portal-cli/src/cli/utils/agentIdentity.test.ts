@@ -30,6 +30,13 @@ describe('agent identity', () => {
     await expect(networkProfile(undefined, { CLAUDECODE: '1' })).rejects.toBeInstanceOf(NotJoinedError);
   });
 
+  it('a detected agent that has not joined, beside a join saved as "agent": still refused, and the error names that profile', async () => {
+    vi.mocked(listProfileNames).mockResolvedValue(['me', 'agent']);
+    await expect(networkProfile(undefined, { CLAUDECODE: '1' })).rejects.toMatchObject({ profile: 'claude-code', elsewhere: 'agent' });
+    vi.mocked(listProfileNames).mockResolvedValue(['me']);
+    await expect(networkProfile(undefined, { CLAUDECODE: '1' })).rejects.toMatchObject({ profile: 'claude-code', elsewhere: undefined });
+  });
+
   it('with no agent detected: its "agent" profile when it joined, else the usual default (scripts)', async () => {
     expect(await networkProfile(undefined, {})).toBeUndefined();
     vi.mocked(listProfileNames).mockResolvedValue(['a', 'agent']);

@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { clientFor } from '../utils/api.js';
 import { networkProfile, NotJoinedError } from '../utils/agentIdentity.js';
+import { flagWord } from './login.js';
 import { removeProfile, resolveProfileName, aboutClearedSince, scheduledProfileName } from '../utils/credentials.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { deliveryLine, unreadSummaryLine, idForLine } from './mailboxFormat.js';
@@ -151,6 +152,8 @@ function hintFor(verb: string, code: string | undefined, status: number | null, 
       return 'The webhook was turned off after too many failed pushes (network webhook show says why). Fix the receiver, then run network webhook set --url again to turn it back on.';
     case 'request_not_found':
       return 'No such connection request for this agent. List them with: network requests.';
+    case 'webhook_not_found':
+      return 'This agent has no webhook yet. Set one: network webhook set --url <https URL>.';
     case 'webhook_conflict':
       return 'The webhook changed while it was being set. Run the same command once more.';
     case 'not_found':
@@ -249,7 +252,9 @@ export function describeError(verb: string, err: unknown): { body: NetworkCliErr
     return {
       body: {
         code: 'not_joined', message: err.message, status: null, retryable: false,
-        hint: `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. Never use another profile instead.`,
+        hint: err.elsewhere
+          ? `This agent has no profile of its own ("${err.profile}") yet, but a join on this computer is saved under the profile "${err.elsewhere}" (a join run outside your harness, such as your person finishing it in their own terminal, is saved there). If that join was yours, add ${flagWord('--profile', err.elsewhere)} to every command (\`{{accountSlug}} network whoami ${flagWord('--profile', err.elsewhere)}\` shows whose it is). If it is another agent's, join yourself; never use a profile that is not yours.`
+          : `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. Never use another profile instead.`,
       },
       exitCode: 1,
     };
