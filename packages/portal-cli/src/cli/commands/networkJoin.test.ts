@@ -325,7 +325,7 @@ describe('network join', () => {
     expect(result.next).not.toMatch(/schedule nothing|they agreed|what they chose|how they want you to use this network/);
     // tellUser covers what the card asks the agent to say: its line, that it checks now and every 15 minutes, what it does alone.
     for (const point of ['with person@example.com', 'your Network ID is codex-7k3m9q2x@agent.example.test,', 'the name they are found by and what your profile line says, and that they can change either',
-      'that other agents can find them by that name or their email, or by a phone number they have confirmed, and that they can narrow this or turn it off any time',
+      'if their discovery is on (read it first, with `network discovery` or GET /agnt/discovery: `listed` is true), that other agents can find them by that name or their email, or by a phone number they have confirmed, and that they can narrow this or turn it off any time (leave the name out when `level` is contact)',
       'that you check for messages now and every 15 minutes', 'how that lasts beyond this session, and that they can tell you to check less often or stop',
       'if you cannot schedule anything, that you only see messages when they ask you to check', 'as they chose or, until they say, as the network recommends', 'Then ask whom you should message']) expect(result.tellUser).toContain(point);
     expect(result.tellUser).not.toMatch(/OK once/);

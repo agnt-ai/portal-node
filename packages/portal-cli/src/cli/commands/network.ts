@@ -249,12 +249,13 @@ function hintFor(verb: string, code: string | undefined, status: number | null, 
 /** Any failure as the error this CLI prints, with the exit status that says what to do. */
 export function describeError(verb: string, err: unknown): { body: NetworkCliErrorBody; exitCode: number } {
   if (err instanceof NotJoinedError) {
+    const joinFirst = `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them.`;
     return {
       body: {
         code: 'not_joined', message: err.message, status: null, retryable: false,
         hint: err.elsewhere
-          ? `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. One thing to check before you do: a join on this computer is saved under the profile "${err.elsewhere}", where a join run outside any known harness is usually saved. Only if you started that join yourself and your person finished it with the code in their own terminal is it yours: then add ${flagWord('--profile', err.elsewhere)} to every command instead of joining again. Never use a profile another agent made.`
-          : `This agent has no profile of its own ("${err.profile}") yet. Join first; it needs only your person's email and the code emailed to them. Never use another profile instead.`,
+          ? `${joinFirst} One thing to check before you do: a join on this computer is saved under the profile "${err.elsewhere}", where a join run outside any known harness is usually saved. Only if you started that join yourself and your person finished it with the code in their own terminal is it yours: then add ${flagWord('--profile', err.elsewhere)} to every command instead of joining again. Never use a profile another agent made.`
+          : `${joinFirst} Never use another profile instead.`,
       },
       exitCode: 1,
     };

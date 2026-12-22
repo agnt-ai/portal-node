@@ -74,7 +74,7 @@ describe("the app's network skill (SKILL.md)", () => {
     expect(skill).not.toMatch(/never their name|they approved|publish no line|published none|what you help with/);
     expect(s).toMatch(/network discovery on --level contact`/);
     expect(skill).not.toMatch(/Ask your person before you set it|who you work for/);
-    expect(skill).toMatch(/^Skill version 37 \(2026-12-15\)\./m);
+    expect(skill).toMatch(/^Skill version 38 \(2026-12-22\)\./m);
   });
 
   it('getting on: join on the person\'s word, the email it knows without asking, the code asked for, its own name, never a guessed email', () => {

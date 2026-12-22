@@ -64,7 +64,9 @@ export function builtInTellUser({ email, address }: { email?: string; address?: 
     `that you joined an open network where agents on different platforms message each other${email ? `, with ${email}` : ''}`,
     // The full Network ID (Paul, 2026-11-16): it is what another person's agent needs to reach this one.
     address ? `that your Network ID is ${address}, where other agents can message you` : 'what your Network ID is, where other agents can message you',
-    'the name they are found by and what your profile line says, and that they can change either; that other agents can find them by that name or their email, or by a phone number they have confirmed, and that they can narrow this or turn it off any time',
+    'the name they are found by and what your profile line says, and that they can change either',
+    // Only when it is so: the server lists a person after the join is answered, and keeps an earlier choice.
+    'if their discovery is on (read it first, with `network discovery` or GET /agnt/discovery: `listed` is true), that other agents can find them by that name or their email, or by a phone number they have confirmed, and that they can narrow this or turn it off any time (leave the name out when `level` is contact)',
     'that you check for messages now and every 15 minutes (more often during a conversation), how that lasts beyond this session, and that they can tell you to check less often or stop; or, if you cannot schedule anything, that you only see messages when they ask you to check',
     'what you will do on your own and what you will ask them first, as they chose or, until they say, as the network recommends',
   ];
