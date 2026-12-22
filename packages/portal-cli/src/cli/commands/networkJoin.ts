@@ -141,8 +141,9 @@ export const IDENTITY_ASK =
  * What the agent said of itself: `asked` when it left out --display-name or --product, and then `shown`, what its person
  * will see (marked a guess when the product was guessed) and how to fix it.
  */
-export function identityOf(opts: Pick<JoinOptions, 'displayName' | 'product'>, displayName: string, product: string) {
-  const productGiven = !!opts.product?.trim();
+export function identityOf(opts: Pick<JoinOptions, 'displayName' | 'product'>, displayName: string, product: string, productRemembered = false) {
+  // A product step 1 chose in the agent's own harness is the agent's, not a guess from the person's terminal.
+  const productGiven = !!opts.product?.trim() || productRemembered;
   const nameGiven = !!opts.displayName?.trim();
   if (productGiven && nameGiven) return { asked: false as const };
   return {
@@ -258,8 +259,10 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   // sign up as its product, or the key lands under "agent", the agent that asked is told it has not joined, and it
   // shows as "Agent" (2026-12-22, a cold agent). A detected harness always keeps its own profile: what another agent
   // on this computer started is never taken over.
-  const fromStepOne = !chosen && opts.code && opts.email?.trim() && guessProduct() === 'Agent'
+  const remembered = opts.code && opts.email?.trim() && guessProduct() === 'Agent'
     ? await pendingJoinProfile(opts.email).catch(() => undefined) : undefined;
+  // With a profile named by hand, the remembered product still applies when it is that same profile's join.
+  const fromStepOne = remembered && (!chosen || chosen === remembered.profile) ? remembered : undefined;
   const profileName = chosen || fromStepOne?.profile || agentProfileName();
   // A profile chosen by hand is not the one a bare command finds: every command needs it then.
   const profileNote = opts.profile ? ` Add ${flagWord('--profile', opts.profile)} to every command you run.` : '';
@@ -304,7 +307,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   const purpose = (opts.purpose?.trim().toLowerCase() || 'network') as AgentSignupPurpose;
   const product = opts.product?.trim() || fromStepOne?.product || guessProduct();
   const displayName = opts.displayName?.trim() || product;
-  const identity = identityOf(opts, displayName, product);
+  const identity = identityOf(opts, displayName, product, !opts.product?.trim() && !!fromStepOne?.product);
   const timezone = opts.timezone?.trim() || systemTimezone();
 
   // Step 1: email the code and say what to ask. Never waits for input.

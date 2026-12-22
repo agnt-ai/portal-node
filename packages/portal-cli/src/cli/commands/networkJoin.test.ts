@@ -233,14 +233,18 @@ describe('network join', () => {
       }
     });
 
-    it('a join saved as "agent" on this computer never holds back a first join: the code goes out', async () => {
-      asClaudeCode();
-      vi.mocked(listProfileNames).mockResolvedValue(['agent']);
-      const fetchMock = vi.fn().mockResolvedValue(answer(200, { ok: true }));
+    it('a profile named by hand keeps the remembered product when it is that same join; another profile\'s join does not lend its product', async () => {
+      asPlainTerminal();
+      vi.mocked(pendingJoinProfile).mockResolvedValue({ profile: 'second', product: 'Claude Code' });
+      const fetchMock = vi.fn().mockResolvedValue(answer(200, joined('person-agent')));
       global.fetch = fetchMock as any;
-      expect(((await networkJoin({ email: 'person@example.com' })) as any).result.status).toBe('code_sent');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      await expect(networkJoin({})).rejects.toThrow(/Give --email/);
+      const { result } = await networkJoin({ email: 'person@example.com', code: '123456', profile: 'second' }) as any;
+      expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('second');
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Claude Code' });
+      // Remembered from the agent's own harness: not called a guess from this (the person's) environment.
+      expect(JSON.stringify(result)).not.toMatch(/guessed from this environment/);
+      await networkJoin({ email: 'person@example.com', code: '123456', profile: 'other' });
+      expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Agent' });
     });
   });
 
