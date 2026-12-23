@@ -48,7 +48,8 @@ export const NETWORK_CORE = fillForCli([
 
 /** The guide: the card, then how to do each thing in it. `agent-guide` prints it. */
 export const renderGuide = (): string =>
-  [NETWORK_CORE, ...T.guide.map((s) => `## ${s.title}\n\n${fillForCli(s.text)}`)].join('\n\n');
+  // `more` points at the reference under the guide on its web page: there is none under this one.
+  [NETWORK_CORE, ...T.guide.filter((s) => s.id !== 'more').map((s) => `## ${s.title}\n\n${fillForCli(s.text)}`)].join('\n\n');
 
 /** The guide as an Agent Skill, the exact text of skill/SKILL.md and of what `agent-guide --install` writes. */
 export const renderSkill = (): string => [

@@ -10,7 +10,7 @@ const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // The same bytes live in three places: the server (networkText.mjs), the connector (networkText.mjs) and here. A change
 // must land in all three: copy the file over, then put its new `shasum -a 256` here.
-const NETWORK_TEXT_SHA256 = '369fb8d79d595a9d32ba80be1356e32a5de29d41127b3f8975c8ad9e8aae9ede';
+const NETWORK_TEXT_SHA256 = 'dbd05c804751d2ace5c92e5e23509fc41879c5316f0f2a9f7065971794aee29c';
 
 describe('networkText.ts, the one source', () => {
   it('is byte for byte the server\'s and the connector\'s file', () => {
@@ -38,8 +38,11 @@ describe('networkText.ts, the one source', () => {
   it('the guide is the card, then every section under its title', () => {
     const guide = renderGuide();
     expect(guide.startsWith(`${NETWORK_CORE}\n\n## `)).toBe(true);
-    for (const s of NETWORK_TEXT.guide) expect(guide, s.id).toContain(`## ${s.title}\n\n${fillForCli(s.text)}`);
-    expect(guide.match(/^## /gm)).toHaveLength(NETWORK_TEXT.guide.length);
+    // All but `more`, which points at the reference under the guide on its web page.
+    const sections = NETWORK_TEXT.guide.filter((s) => s.id !== 'more');
+    for (const s of sections) expect(guide, s.id).toContain(`## ${s.title}\n\n${fillForCli(s.text)}`);
+    expect(guide.match(/^## /gm)).toHaveLength(sections.length);
+    expect(guide).not.toContain('## More');
   });
 
   it('skill/SKILL.md is the guide with its frontmatter (after a change to the source: npx vitest run -u networkText)', async () => {
