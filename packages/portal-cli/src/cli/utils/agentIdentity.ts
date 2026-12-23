@@ -28,7 +28,7 @@ export function agentProfileName(env: NodeJS.ProcessEnv = process.env): string {
 export class NotJoinedError extends Error {
   /** `elsewhere`: a join on this computer saved under the "agent" profile (run outside any known harness), if there is one. */
   constructor(readonly profile: string, readonly elsewhere?: string) {
-    super(`You haven't joined yet: run \`{{accountSlug}} network join --email <your user's email>\``);
+    super(`You haven't joined yet: run \`{{accountSlug}} network join --email <your person's email>\``);
     this.name = 'NotJoinedError';
   }
 }

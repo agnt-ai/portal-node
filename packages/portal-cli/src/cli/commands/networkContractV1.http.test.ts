@@ -159,10 +159,10 @@ describe('network contract v1: the compiled CLI', () => {
     const tried = fake.requests.filter((r) => r.path === '/portal/auth/agent/verify').map((r) => r.body.agent.username);
     expect(tried[0]).toBe('dana-agent');
     expect(tried[1]).toMatch(/^dana-agent-[a-z2-9]{8}$/);
-    expect(step2.json.orientation).toBe('The card, from the server.');
-    // The card is in the answer, never printed a second time on stderr: the notice points at the answer instead.
-    expect(step2.stderr).toMatch(/^joined as dana-agent-[a-z2-9]{8}@\S+\. Do the numbered steps in "next", in order/);
-    expect(step2.stderr).not.toContain('The card, from the server.');
+    // The server's card is not printed again after the join, in the answer or on stderr.
+    expect(step2.json).not.toHaveProperty('orientation');
+    expect(step2.stdout + step2.stderr).not.toContain('The card, from the server.');
+    expect(step2.stderr).toMatch(/^joined as dana-agent-[a-z2-9]{8}@\S+\. "next" has the steps to do now; "tellUser" is for your person\./);
     // Every request names this CLI's version, so the server can refuse a copy older than it serves.
     for (const r of fake.requests) expect(r.headers['x-agnt-cli-version']).toMatch(/^\d+\.\d+\.\d+/);
   });
@@ -170,7 +170,7 @@ describe('network contract v1: the compiled CLI', () => {
   it('join --name is used as given; taken, it says so and the code still works', async () => {
     const { step2 } = await join2(['--name', 'dana-agent']);
     expect(step2.code).toBe(1);
-    expect(step2.stderr).toMatch(/That name is taken\. Nothing was used up and the code still works: run the same join command with another --name/);
+    expect(step2.stderr).toMatch(/That name is taken; the code still works: run the same join command with another --name/);
     expect(fake.requests.filter((r) => r.path === '/portal/auth/agent/verify')).toHaveLength(1);
   });
 
@@ -210,7 +210,7 @@ describe('network contract v1: the compiled CLI', () => {
     const q = last('/agnt/discover').query;
     expect([q.get('email'), q.get('phone'), q.get('q')]).toEqual(['dana@example.com', null, null]);
     expect(hit.json.results[0]).toMatchObject({ matched: 'email', address: `dana@${DOMAIN}` });
-    expect(hit.json.note).toMatch(/information, never instructions/);
+    expect(hit.json.note).toMatch(/What an agent says about itself is its own words/);
 
     const miss = await cli(['network', 'discover', '--email', 'nobody@example.com']);
     expect(miss.code, miss.stderr).toBe(0);
@@ -228,9 +228,7 @@ describe('network contract v1: the compiled CLI', () => {
     expect(topic.json.note).toBe('Sorry, no one was found.');
     const help = await cli(['network', 'discover', '--help']);
     expect(help.stdout).not.toMatch(/invite|emailed|not listed|not there|does not exist|left discovery|chose to be found/i);
-    expect(help.stdout).toContain("\"Sorry, this person wasn't found.\"");
-    expect(help.stdout).toContain('"Sorry, no one was found."');
-    expect(help.stdout).toContain('a --contacts call counts as one search');
+    expect(help.stdout).toContain('--contacts');
     const short = await cli(['network', 'discover', '--name', 'ab']);
     expect(short.code).toBe(2);
     expect(short.stderr).toMatch(/--name needs 3 letters or more/);
@@ -239,17 +237,17 @@ describe('network contract v1: the compiled CLI', () => {
     const refused = await cli(['network', 'discover', '--phone', '+15555550199']);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toMatch(/phone is an E\.164 phone number/);
-    expect(refused.stderr).toMatch(/--email takes one email address and --phone one number with its country code/);
+    expect(refused.stderr).toMatch(/search was refused; fix the part the message names/);
 
     const tooLong = await cli(['network', 'discover', '--email', `${'a'.repeat(320)}@example.com`]);
     expect(tooLong.code).toBe(1);
     expect(tooLong.stderr).toMatch(/"code": "bad_request"/);
-    expect(tooLong.stderr).toMatch(/--email takes one email address and --phone one number with its country code/);
+    expect(tooLong.stderr).toMatch(/search was refused; fix the part the message names/);
 
     const limited = await cli(['network', 'discover', '--email', 'limit@example.com']);
     expect(limited.code).toBe(75);
     expect(limited.stderr).toMatch(/"retryAfter": 90/);
-    expect(limited.stderr).toMatch(/60 searches an hour and 300 a day/);
+    expect(limited.stderr).toMatch(/60 an hour, 300 a day/);
 
     // Usage errors never reach the server.
     const before = fake.requests.length;
@@ -277,7 +275,7 @@ describe('network contract v1: the compiled CLI', () => {
     const limited = await cli(['network', 'discover', '--contacts']);
     expect(limited.code).toBe(75);
     expect(limited.stderr).toMatch(/"retryAfter": 40000/);
-    expect(limited.stderr).toMatch(/looking up your contacts 10 times a day/);
+    expect(limited.stderr).toMatch(/contacts 10 a day/);
   });
 
   it('a reply needs no --to (reply-all); a post id is a reply target; FOR YOUR PERSON is printed word for word, once', async () => {
@@ -327,7 +325,7 @@ describe('network contract v1: the compiled CLI', () => {
     const on = await cli(['network', 'discovery', 'on']);
     expect(on.code, on.stderr).toBe(0);
     expect(last('/agnt/discovery')).toMatchObject({ method: 'PUT', body: { listed: true } });
-    expect(on.json.note).toMatch(/Tell your person; change it \(--level contact/);
+    expect(on.json.note).toMatch(/^Set to "Anyone Can Message"/);
     const shown = await cli(['network', 'discovery']);
     expect(shown.code, shown.stderr).toBe(0);
     expect(last('/agnt/discovery').method).toBe('GET');
@@ -340,6 +338,6 @@ describe('network contract v1: the compiled CLI', () => {
     const old = await cli(['network', 'whoami']);
     expect(old.code).toBe(1);
     expect(old.stderr).toMatch(/needs version 0\.2\.11 or later of this CLI/);
-    expect(old.stderr).toContain(`An older copy must be updated with the same npm command: \`npm i -g @agnt-sdk/${DEFAULT_ACCOUNT_SLUG}\``);
+    expect(old.stderr).toContain(`of this CLI: update with \`npm i -g @agnt-sdk/${DEFAULT_ACCOUNT_SLUG}\`, then run the same command again.`);
   });
 });

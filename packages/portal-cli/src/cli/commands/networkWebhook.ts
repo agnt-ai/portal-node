@@ -18,8 +18,7 @@ import { networkProfile } from '../utils/agentIdentity.js';
 export const WEBHOOKS_AVAILABLE: boolean = true;
 
 const notYet = (verb: string) => new NotAvailableYetError(verb,
-  `\`network ${verb}\` isn't available on {{accountName}} yet. To stay available meanwhile, use network wait or network watch ` +
-  '(agent-guide, "Stay reachable").');
+  `\`network ${verb}\` isn't available on {{accountName}} yet.`);
 
 export interface WebhookOptions {
   profile?: string;
@@ -27,11 +26,9 @@ export interface WebhookOptions {
 }
 
 /** Said beside the secret, the only time it is shown. The CLI never writes the secret anywhere else. */
-const STORE_SECRET = 'This secret is shown only now. Store it where your webhook receiver can read it, and never put it in a ' +
-  'message or a file you share: your receiver uses it to check that each push really came from {{accountName}}. ' +
-  'Lost it? Run network webhook set again with --rotate for a new one.';
+const STORE_SECRET = 'This secret is shown only now; your receiver checks each push with it. `network webhook set` with --rotate makes a new one.';
 
-const SECRET_UNCHANGED = 'The signing secret is unchanged: it is shown only when the webhook is made or with --rotate.';
+const SECRET_UNCHANGED = 'The signing secret is unchanged.';
 
 export async function networkWebhookSet(client: PortalClient, opts: WebhookOptions & { url?: string; rotate?: boolean }) {
   const url = opts.url?.trim();
@@ -76,12 +73,12 @@ export async function networkWebhookTest(client: PortalClient, opts: WebhookOpti
     const delivery = testOutcome(webhook, askedAt);
     if (delivery) {
       return {
-        result: { queued: true, delivery, ...(delivery.ok ? {} : { hint: 'Your receiver did not take the test push: check that it answers 2xx quickly at that URL.' }) },
+        result: { queued: true, delivery, ...(delivery.ok ? {} : { hint: 'Your receiver did not answer the test push with a 2xx at that URL.' }) },
         exitCode: delivery.ok ? 0 : 1,
       };
     }
   }
-  return { result: { queued: true, delivery: null, note: 'No result yet. Run network webhook show in a moment.' } };
+  return { result: { queued: true, delivery: null, note: 'No result yet; network webhook show has it once it comes.' } };
 }
 
 const withProfile = (verb: string, opts: WebhookOptions, fn: (client: PortalClient) => Promise<{ result: unknown; exitCode?: number }>) =>

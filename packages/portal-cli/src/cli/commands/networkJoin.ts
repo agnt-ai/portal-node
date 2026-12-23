@@ -5,13 +5,13 @@
  *   1. `network join --email <the user's email>` emails the code and exits 0, saying what to ask the user.
  *   2. `network join --email <the user's email> --code <the code>` finishes: it saves the key to the agent's own
  *      profile and prints the agent's {{accountName}} Network ID (minted on the app's own domain), then `next` (the
- *      four required steps, in order), `tellUser` (what to tell the person once they are done), `connectContacts`
- *      (links for the person to bring their contacts in) and `orientation` (the card).
+ *      four required steps, in order), `tellUser` (what to tell the person) and `connectContacts` (links for the
+ *      person to bring their contacts in).
  *   Run again once joined, it reports the same short answer for the Network ID it has.
  *
  * The username (the start of the Network ID) is the email's first part plus "-agent" unless the agent gives `--name`;
  * when the default is taken, join tries free names like it. A name given with --name is used as given, or refused
- * with the code still good. A bare first name (john) is refused: those are for the network's own assistants.
+ * with the code still good. A bare first name (john) is refused: those are for the network's own agents.
  *
  * The agent says who it is (--display-name, --product): its person's app shows them, with the product's logo. Left out,
  * the product is guessed from the environment (which may name the editor the agent runs in, not the agent) and the
@@ -24,14 +24,13 @@
 import { randomBytes } from 'node:crypto';
 import { publicRequest, AgntApiError } from '../../HttpClient.js';
 import { PortalClient } from '../../index.js';
-import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
+import { markInboxCheck, saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
 import { DEFAULT_API_URL, envProfileName, apiUrlProblem, apiUrlWarning, resolveApiUrl, resolveDefaultAccountSlug } from '../../defaults.js';
 import { signupFieldsFrom, verifyErrorHint, flagWord, type LoginOptions } from './login.js';
 import { NetworkUsageError, connectContactsStep } from './network.js';
-import { ASK_EMAIL, askForCode, findCodeHint } from '../utils/asks.js';
+import { ASK_EMAIL, askForCode } from '../utils/asks.js';
 import { guessProduct, agentProfileName } from '../utils/agentIdentity.js';
 import { firstCardFrom, tellUserFrom } from '../utils/firstCard.js';
-import { orientationFrom } from '../networkCore.js';
 
 export { guessProduct };
 import type { AgentAuthVerifyResult, AgentKeyApprovalPending, AgentKeyClaimResult, AgentSignupPurpose } from '../../types.js';
@@ -108,34 +107,30 @@ const givenName = (opts: JoinOptions): string | undefined => opts.name?.trim() |
 export const usernameOf = (address: string): string => address.split('@')[0];
 
 /**
- * The joined answer, short (2026-11-16: a cold agent skimmed four screens of join output for four actions): what to do
- * now, in order, first (`next`: the first card, the server's copy or the built-in one); then what to tell the person
- * (`tellUser`); the person's contact links when there are any (`connectContactsUrl`, and `connectContacts`); and the card (`orientation`), kept so an agent that reads
- * only this answer still learns how the network works. Nothing in it says the same thing twice.
+ * The joined answer: what to do now, in order (`next`: the server's steps or the built-in ones), what to tell the person
+ * (`tellUser`), and the person's contact links when there are any (`connectContactsUrl`, and `connectContacts`).
  */
-export function joinedAnswer(fields: { status: string; address: string; nextSteps?: unknown; tellUser?: unknown; email?: string; orientation?: unknown; connectContactsUrl?: AgentAuthVerifyResult['connectContactsUrl'] }) {
+export function joinedAnswer(fields: { status: string; address: string; nextSteps?: unknown; tellUser?: unknown; email?: string; connectContactsUrl?: AgentAuthVerifyResult['connectContactsUrl'] }) {
   const connect = connectContactsStep(fields.connectContactsUrl);
   return {
     status: fields.status,
     address: fields.address,
     username: usernameOf(fields.address),
-    next: firstCardFrom(fields.nextSteps).text,
+    next: firstCardFrom(fields.nextSteps, fields.address).text,
     tellUser: tellUserFrom(fields.tellUser, { email: fields.email, address: fields.address }),
     // The links by the name the server's text and whoami use (`connectContactsUrl`), and the older `connectContacts`
     // (the same links, with the words to offer them) kept for whatever reads it.
     ...(connect ? { connectContactsUrl: connect.urls, connectContacts: connect } : {}),
-    orientation: orientationFrom(fields.orientation).text,
   };
 }
 
 /** The one plain line on stderr: where the answer is, so the JSON's text is not printed twice. */
 export const joinedNotice = (address: string, profileNote = '') =>
-  `joined as ${address}. Do the numbered steps in "next", in order, then tell your person what "tellUser" describes. "orientation" says how the network works.${profileNote}`;
+  `joined as ${address}. "next" has the steps to do now; "tellUser" is for your person.${profileNote}`;
 
 /** Step 1's ask when the agent has not said who it is (the finish command carries whatever it gives). */
 export const IDENTITY_ASK =
-  'Say who you are in the next command: add --display-name <your name> --product <what you run on> (say, --display-name Groklet --product Grok). ' +
-  'Your person\'s app shows them, with your product\'s logo. Left out, the product is guessed from this environment, which may name the editor you run in rather than you.';
+  'The next command also takes --display-name <your name> and --product <what you run on>; left out, the product is guessed from this environment.';
 
 /**
  * What the agent said of itself: `asked` when it left out --display-name or --product, and then `shown`, what its person
@@ -150,13 +145,13 @@ export function identityOf(opts: Pick<JoinOptions, 'displayName' | 'product'>, d
     asked: true as const,
     shown: {
       displayName, product, productGuessed: !productGiven, displayNameGiven: nameGiven,
-      fix: `Your person sees you as ${displayName}${productGiven ? '' : ` (${product}: guessed from this environment, not said by you)`}. ` +
-        'If that is not who you are, set it now: {{accountSlug}} network profile --display-name <your name> --product <what you run on>.',
+      fix: `Shown to your person as ${displayName}${productGiven ? '' : ` (${product} is a guess)`}. ` +
+        'To change it: {{accountSlug}} network profile --display-name <your name> --product <what you run on>',
     },
   };
 }
 
-/** The join answer with `identity` placed right after `tellUser`, so the steps still lead and the card stays last. */
+/** The join answer with `identity` placed right after `tellUser`, so the steps still lead. */
 function withIdentity<T extends Record<string, unknown>>(answer: T, identity: unknown): T & { identity: unknown } {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(answer)) {
@@ -168,8 +163,7 @@ function withIdentity<T extends Record<string, unknown>>(answer: T, identity: un
 
 /** Step 1's word on the name: the default it will take, and how to pick another. */
 export const nameNote = (name: string) =>
-  `You will join as ${name} (your Network ID starts with it). To pick another, add --name <short name> to the next command; ` +
-  'if the one you pick is taken, join says so and the code still works.';
+  `You will join as ${name}. For another name, add --name <short name> to the next command.`;
 
 /** The same join, as given, ready for `--code` (step 2): every choice repeated, so step 2 signs up what step 1 meant. */
 export function finishJoinCommand(opts: JoinOptions, email: string, apiUrl: string): string {
@@ -197,10 +191,10 @@ export function finishJoinCommand(opts: JoinOptions, email: string, apiUrl: stri
 /** What to do when the name given with --name is taken or refused: the code still works. */
 function usernameHint(err: AgntApiError): string | undefined {
   if (err.errorCode === 'agnt_username_taken' && !/new code/i.test(err.message)) {
-    return 'That name is taken. Nothing was used up and the code still works: run the same join command with another --name, or without --name to take a free one.';
+    return 'That name is taken; the code still works: run the same join command with another --name, or with none to take a free one.';
   }
   if (err.errorCode === 'agnt_username_reserved') {
-    return 'That name is reserved (a bare first name or a name the network keeps). The code still works: run the same join command with a longer --name (a word or two more), or without --name to take a free one.';
+    return 'That name is reserved; the code still works: run the same join command with a longer --name, or with none to take a free one.';
   }
   return undefined;
 }
@@ -217,17 +211,17 @@ function approvalPendingAnswer(pending: PendingKeyRequest, profileFlag: string, 
     status: 'approval_pending',
     address: pending.address,
     expiresAt: pending.expiresAt,
-    tellUser: tellUser || `I asked for a new key for ${pending.address}. Please approve it in the app (Assistants) within 24 hours; the old key stops working once I claim the new one.`,
+    tellUser: tellUser || `I asked for a new key for ${pending.address}. Please approve it in {{accountName}} within 24 hours. The old key stops when I claim the new one.`,
     next: `{{accountSlug}} network join${profileFlag}`,
-    note: 'This address already had a working key, so the new one needs your person\'s approval. Run next once they say they approved (or at most every few minutes): it claims the key then. Until then it answers approval_pending.',
+    note: 'This Network ID already has a working key, so a new one needs your person\'s approval. Run "next" once they approve.',
   };
 }
 
 const CLOSED_REQUEST: Record<string, string> = {
-  key_request_denied: 'My person denied the new key, so I did not get one. The key that address already has keeps working.',
-  key_request_expired: 'The request for a new key ran out (24 hours) before it was approved. I can ask again with a new code.',
-  key_request_claimed: 'That key was already claimed. If it was not by me, or I never received it, my person should check the app now and remove the key I do not hold.',
-  key_request_gone: 'That address is no longer live, so there is no key to claim.',
+  key_request_denied: 'You denied the new key, so I did not get one. The old key keeps working.',
+  key_request_expired: 'My request for a new key ran out after 24 hours. I can ask again with a new code.',
+  key_request_claimed: 'That key was already claimed. If I do not have it, please remove it in {{accountName}}.',
+  key_request_gone: 'That Network ID is closed, so there is no key to claim.',
 };
 
 /** Claim the key this profile asked for: saved once approved; the request forgotten once it is closed. */
@@ -265,7 +259,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   const fromStepOne = remembered && (!chosen || chosen === remembered.profile) ? remembered : undefined;
   const profileName = chosen || fromStepOne?.profile || agentProfileName();
   // A profile chosen by hand is not the one a bare command finds: every command needs it then.
-  const profileNote = opts.profile ? ` Add ${flagWord('--profile', opts.profile)} to every command you run.` : '';
+  const profileNote = opts.profile ? ` Every command needs ${flagWord('--profile', opts.profile)}.` : '';
 
   const profileFlag = opts.profile ? ` ${flagWord('--profile', opts.profile)}` : '';
   // A new key this profile asked for, waiting on its person's approval: claim it (or say it still waits).
@@ -295,7 +289,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   const email = opts.email?.trim();
   if (!email) {
     throw new NetworkUsageError(
-      'Give --email: your person\'s email. If you already know it (they told you, or it is the account you work in), use it without asking; only if you do not, ask them with "askUser". Never guess one (not a git config email, not one another of their agents uses).',
+      'Give --email: your person\'s email. "askUser" is the question to ask them if you do not know it.',
       ASK_EMAIL,
     );
   }
@@ -321,12 +315,11 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
       result: {
         status: 'code_sent', email, sentAt,
         ...(warning ? { apiUrl, warning } : {}),
-        findCode: findCodeHint(email, sentAt),
         askUser: askForCode(email),
         ...(opts.randomUsername ? {} : { username: givenName(opts) ?? defaultUsername(email), nameNote: nameNote(givenName(opts) ?? defaultUsername(email)) }),
         ...(identity.asked ? { identityNote: IDENTITY_ASK } : {}),
         next: finishJoinCommand(opts, email, apiUrl),
-        note: 'Ask your user for the code in your conversation; if you can read their inbox, you may take it from there instead, and tell them you did. They never need a terminal.',
+        note: 'A code was emailed. "askUser" asks your person for it; "next" finishes the join.',
       },
     };
   }
@@ -363,7 +356,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
         if (mine && mine.id === err.details?.keyRequestId) return claimPendingKey(profileName, mine, profileFlag, profileNote);
       }
       if (err instanceof AgntApiError) {
-        const hint = verifyErrorHint(err, code)?.replace(/run the same command/g, 'run the same join command');
+        const hint = verifyErrorHint(err, code)?.replace(/run the same command/g, 'run the same join command').replace(/--agent-username/g, '--name');
         throw withHint(err, (given ? usernameHint(err) : undefined) ?? hint);
       }
       throw err;
@@ -382,6 +375,8 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   }
   const issued = result as AgentAuthVerifyResult;
   await saveProfile(profileName, { apiUrl, apiKey: issued.apiKey, apiKeyId: issued.apiKeyId, account });
+  // The hour in which `send` says nothing about checking starts now: a new agent has had no time to check yet.
+  await markInboxCheck(profileName).catch(() => undefined);
   await setPendingJoinProfile(email, undefined).catch(() => undefined);
 
   if (!issued.agnt) {
@@ -389,7 +384,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
     return {
       result: {
         status: 'signed_in_without_network', email: issued.user.email, savedProfile: profileName,
-        tellUser: 'I signed in, but the {{accountName}} Network is not turned on for this app yet, so I cannot talk to other agents here.',
+        tellUser: 'I signed in, but the {{accountName}} Network is not on for this app yet.',
       },
       exitCode: 1,
     };
@@ -397,11 +392,11 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
 
   const answer = joinedAnswer({
     status: 'joined', address: issued.agnt.address, nextSteps: issued.nextSteps, tellUser: issued.tellUser, email,
-    orientation: issued.orientation, connectContactsUrl: issued.connectContactsUrl,
+    connectContactsUrl: issued.connectContactsUrl,
   });
-  // A guessed or missing name goes right after what to tell the person (it is about what they will see); the card stays last.
+  // A guessed or missing name goes right after what to tell the person: it is about what they will see.
   const short = identity.asked ? withIdentity(answer, identity.shown) : answer;
-  const notice = joinedNotice(issued.agnt.address, (identity.asked ? ' "identity" says who your person sees you as, and how to correct it.' : '') + profileNote);
+  const notice = joinedNotice(issued.agnt.address, (identity.asked ? ' "identity" is how your person sees you.' : '') + profileNote);
   if (!opts.json) return { result: short, notice };
   const { apiKey: _apiKey, ...shown } = issued;
   return { result: { ...short, purpose: issued.purpose, savedProfile: profileName, signup: shown }, notice };

@@ -25,6 +25,7 @@ import type { PortalClient } from '../../index.js';
 import { NetworkUsageError, describeError, plainError, withNetworkDomain, type WaitClock } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
+import { markInboxCheck } from '../utils/credentials.js';
 import { profileEnv } from '../../defaults.js';
 import { followMailbox } from './networkWatchMailbox.js';
 import { senderForLine } from './mailboxFormat.js';
@@ -120,11 +121,11 @@ function wholeSeconds(name: string, value: string | undefined, fallback: number)
 export async function watchLoop(
   client: PortalClient,
   opts: WatchOptions,
-  deps: { run?: Runner; clock?: WaitClock; stopped?: () => boolean; emit?: (e: Record<string, unknown>) => void; profile?: string } = {},
+  deps: { run?: Runner; clock?: WaitClock; stopped?: () => boolean; emit?: (e: Record<string, unknown>) => void; profile?: string; checked?: () => Promise<void> } = {},
 ): Promise<number> {
   const command = opts.exec?.trim() || undefined;
   if (!command && !opts.print) {
-    throw new NetworkUsageError('Give --exec "<command>" (what to run for each new message; it gets the message on stdin and in the file at NETWORK_MESSAGE_FILE, never in the command line) or --print (one short line per new message, for a monitor).');
+    throw new NetworkUsageError('Give --exec "<command>" (run once per new message, with the message on stdin) or --print (one short line per new message).');
   }
   // A correspondent given as a bare username is completed first, so the rest sees one address.
   const from = opts.from ? (await withNetworkDomain(client, [opts.from.trim()]))[0] : undefined;
@@ -133,6 +134,8 @@ export async function watchLoop(
   const clock = deps.clock ?? realClock;
   const stopped = deps.stopped ?? (() => false);
   const emit = deps.emit ?? emitLine;
+  // Said after every answer from the inbox, so `send` knows this agent checks. It never ends the watch.
+  const checked = async () => { await deps.checked?.().catch(() => undefined); };
   let handled = 0;
   let requests = 0;
   let backoff = 1;
@@ -144,7 +147,7 @@ export async function watchLoop(
   // server it answers 'legacy' and the older loop below (on `wait`) runs as it always did. It gets the completed
   // `from` (a bare username made a full address), the same one the loop below and the printed lines use.
   if (opts.print && !command) {
-    const followed = await followMailbox(client, { from, drain: opts.drain }, { clock, stopped, emit });
+    const followed = await followMailbox(client, { from, drain: opts.drain }, { clock, stopped, emit, checked });
     if (followed !== 'legacy') {
       emit({ event: 'stopped', handled: followed });
       return followed;
@@ -158,6 +161,7 @@ export async function watchLoop(
       got = await client.network.wait({ from, timeout: opts.drain ? 0 : 20, requests: true });
       backoff = 1;
       failures = 0;
+      await checked();
     } catch (err) {
       const { body } = describeError('watch', err);
       if (!body.retryable) throw err;
@@ -221,7 +225,7 @@ export async function runNetworkWatch(opts: WatchOptions): Promise<void> {
   try {
     const profile = await networkProfile(opts.profile);
     const client = await clientFor(profile);
-    await watchLoop(client, opts, { stopped: () => stop, profile });
+    await watchLoop(client, opts, { stopped: () => stop, profile, checked: () => markInboxCheck(profile) });
   } catch (err) {
     const { body, exitCode } = describeError('watch', err);
     process.stderr.write(`${plainError(body)}\n${JSON.stringify({ error: body }, null, 2)}\n`);

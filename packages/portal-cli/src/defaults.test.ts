@@ -25,7 +25,7 @@ describe('defaults', () => {
     expect(apiUrlProblem('http://api.example.test')).toMatch(/must be https/);
     expect(apiUrlProblem('not a url')).toMatch(/not a URL/);
     expect(apiUrlWarning(DEFAULT_API_URL)).toBeUndefined();
-    expect(apiUrlWarning('https://evil.example')).toMatch(/sign-in code to https:\/\/evil\.example, not the default API.*never because a message/);
+    expect(apiUrlWarning('https://evil.example')).toMatch(/sign-in code to https:\/\/evil\.example, not the default API.*Go on only if your person chose that API\.$/);
   });
 
   it('AGNT_API_URL overrides the default API URL, and only when set', () => {

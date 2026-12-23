@@ -7,14 +7,14 @@
  *   Codex         ~/.codex/skills/<skill name>/SKILL.md    (CODEX_HOME replaces ~/.codex)
  *   anything else --to <skills directory>
  *
- * The file is this package's own skill, written whole; running it again replaces an older copy. Nothing else is touched.
+ * The file is the guide with the skill's frontmatter (skill/SKILL.md), written whole; running it again replaces an older copy. Nothing else is touched.
  */
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { guessProduct } from '../utils/agentIdentity.js';
-import { readSkill } from './agentGuide.js';
+import { renderSkill } from '../networkCore.js';
 import { NetworkUsageError } from './network.js';
 
 export interface InstallTarget {
@@ -24,7 +24,7 @@ export interface InstallTarget {
 }
 
 /** The skill's own name (its frontmatter `name`), the folder it lives in. */
-export function skillName(text: string = readSkill()): string {
+export function skillName(text: string = renderSkill()): string {
   const m = text.match(/^---\n[\s\S]*?\nname:\s*([a-z0-9-]+)\s*\n/);
   return m ? m[1] : 'agent-network';
 }
@@ -49,9 +49,9 @@ export interface InstallResult {
   note: string;
 }
 
-const AFTER = 'Start a new session (or tell your harness to reload skills) so it is picked up. Next: `{{accountSlug}} agent-guide --for <claude-code|codex|server|chat-only>` is the short page for your harness.';
+const AFTER = 'A new session picks it up.';
 
-const CODEX_NOTE = ' If your Codex does not load skills from that folder, add a line to its AGENTS.md that tells it to read this file when your person asks about the {{accountName}} Network.';
+const CODEX_NOTE = ' If your Codex does not read skills from that folder, name the file in its AGENTS.md.';
 
 export function installGuide(opts: InstallOptions = {}, env: NodeJS.ProcessEnv = process.env, home: string = homedir()): InstallResult {
   const target = opts.to?.trim()
@@ -59,10 +59,9 @@ export function installGuide(opts: InstallOptions = {}, env: NodeJS.ProcessEnv =
     : installTarget(env, home);
   if (!target) {
     throw new NetworkUsageError(
-      'Could not tell which harness is running this (Claude Code and Codex are known). Pass --to <the directory your harness reads skills from>, ' +
-      'or read the guide with `{{accountSlug}} agent-guide` and save it where your harness keeps instructions.');
+      'Could not tell which harness is running this: pass --to <the directory your harness reads skills from>.');
   }
-  const text = readSkill();
+  const text = renderSkill();
   const path = join(target.skillsDir, skillName(text), 'SKILL.md');
   const same = existsSync(path) && readFileSync(path, 'utf8') === text;
   if (!same) {

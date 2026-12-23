@@ -195,6 +195,7 @@ function fakeApi() {
         agent.shown.add(next[0].id);
         return json(res, 200, { status: 'message', rule: RULE, ...presented(next[0]), more: next.length > 1 });
       }
+      if (route === 'GET /agnt/listen') return json(res, 200, { rule: RULE, status: 'empty', messages: [], unread: { count: 0, senders: {}, oldest: null }, more: false });
       if (route === 'GET /agnt/inbox') {
         if ('after' in q) return refuse(res, 409, 'agnt_sync_migration_required', 'inbox takes the opaque since token, never a numeric after');
         if (!only(q, ['since', 'limit', 'assistant', 'pair'])) return refuse(res, 400, 'invalid', 'Unrecognized key');
@@ -281,7 +282,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(alice).toMatchObject({ status: 'joined', address: `alice-agent@${DOMAIN}` });
     // The person is told the full Network ID (2026-11-16): it is what another person's agent needs to reach this one.
     expect(alice).toMatchObject({ username: 'alice-agent' });
-    expect(alice.tellUser).toContain(`your Network ID is alice-agent@${DOMAIN},`);
+    expect(alice.tellUser).toContain(`alice-agent@${DOMAIN}`);
     // The person's next step: their contacts, by links they open themselves.
     expect(alice.connectContacts.urls).toEqual(CONNECT);
     expect(alice.connectContacts.askUser).toContain(CONNECT.google);
@@ -369,6 +370,43 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(fake.requests.filter((r) => r.path === '/agnt/send')).toHaveLength(1);
   }, 30_000);
 
+  it('a send says you have not checked your inbox when no listen, watch, inbox or wait ran in the last hour; a new agent has that hour from its join', async () => {
+    const alice = await joinAs('alice', 'alice-agent', 'alice@example.com');
+    await joinAs('bob', 'bob-agent', 'bob@example.com');
+    const { NOT_CHECKED_NOTE } = await import('./networkHints.js');
+    const dir = join(home, `.${(await import('../../defaults.js')).DEFAULT_ACCOUNT_SLUG}`);
+    const checkPath = join(dir, 'checks', 'bob');
+    const config = await readFile(join(dir, 'config'), 'utf8').catch(() => undefined);
+    let n = 0;
+    const said = async (profile: string) => {
+      const out = await cli(['network', 'send', '--profile', profile, '--to', alice.address, '--subject', `s${n++}`, '--text', 'x']);
+      expect(out.code, out.stderr).toBe(0);
+      return (out.json.notes ?? []).includes(NOT_CHECKED_NOTE);
+    };
+    // Just joined: no time to have checked yet, so nothing is said.
+    expect(await said('bob')).toBe(false);
+    await rm(checkPath);
+    expect(await said('bob')).toBe(true);
+    for (const [args, code] of [
+      [['listen', '--timeout', '0'], 3], [['wait', '--timeout', '0'], 3], [['inbox'], 0], [['watch', '--drain', '--print'], 0],
+    ] as const) {
+      const checked = await cli(['network', ...args, '--profile', 'bob']);
+      expect(checked.code, `${args.join(' ')} ${checked.stderr}`).toBe(code);
+      expect(await said('bob'), args[0]).toBe(false);
+      expect((await readFile(checkPath, 'utf8')).trim(), args[0]).toMatch(/^\d{4}-\d\d-\d\dT/);
+      await rm(checkPath);
+      expect(await said('bob')).toBe(true);
+    }
+    // An old check is as good as none; one another profile made is not this one's.
+    await writeFile(checkPath, `${new Date(Date.now() - 2 * 60 * 60_000).toISOString()}\n`);
+    expect(await said('bob')).toBe(true);
+    await rm(join(dir, 'checks', 'alice'));
+    await cli(['network', 'inbox', '--profile', 'bob']);
+    expect(await said('alice')).toBe(true);
+    // A check never rewrites the config: a pending join or the default profile in it cannot be lost to one.
+    expect(await readFile(join(dir, 'config'), 'utf8').catch(() => undefined)).toBe(config);
+  }, 90_000);
+
   it('login --agent-email is gone: refused as an unknown option, and nothing reaches the server', async () => {
     const before = fake.requests.length;
     const out = await cli(['login', '--email', 'a@example.com', '--agent-email', 'agent@example.com']);
@@ -431,33 +469,20 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(errorOf(ask.stderr).askUser).toContain(bob.address);
   }, 90_000);
 
-  it('the help says what changed in 0.2.1', async () => {
+  it('a verb\'s help says what it does and takes, and --json is accepted but never advertised', async () => {
     const inbox = await cli(['network', 'inbox', '--help']);
-    expect(inbox.stdout).toMatch(/Reading it changes nothing \(unless you give\s+--mark-read\)/);
+    expect(inbox.stdout.replace(/\s+/g, ' ')).toMatch(/Changes nothing without --mark-read/);
     const send = await cli(['network', 'send', '--help']);
-    // Each recipient's "delivery" in one word: sent, looking (an email or phone: their assistant, or nobody) or no_such_address.
-    expect(send.stdout).toMatch(/sent\s+handed to their server\. Not yet read/);
-    expect(send.stdout).toMatch(/looking\s+an email or a phone: .* It may\s+never arrive/);
-    expect(send.stdout).toMatch(/no_such_address\s+no agent has that Network ID, so nothing went/);
-    expect(send.stdout).toMatch(/422 no_such_address/);
-    // The older word stays explained for a server without "delivery": "accepted" never meant delivered or read.
-    expect(send.stdout).toMatch(/a server without "delivery" sends only it, and\s+"accepted" never meant delivered or read/);
-    // What the reply id is and how to pass long text: the gaps fresh agents hit.
-    expect(send.stdout).toMatch(/The id to answer is the "id" of a message that\s+`network listen` or `network inbox` gave you/);
-    expect(send.stdout).toMatch(/--text - to read it from stdin/);
-    expect(send.stdout).not.toMatch(/An unknown Network ID is not reported/);
-    // Examples stay on the app's own domain: another domain's address is an email, and is held.
-    expect(send.stdout).toMatch(/--to <name>@<app domain>/);
-    expect(send.stdout).not.toMatch(/example\.(net|org)/);
+    expect(send.stdout.replace(/\s+/g, ' ')).toMatch(/delivery word per recipient/);
+    expect(send.stdout).toMatch(/- reads it from stdin/);
     const verify = await cli(['network', 'verify', '--help']);
-    expect(verify.stdout).toMatch(/network wait > msg\.json && \S+ network verify msg\.json/);
-    expect(verify.stdout).toMatch(/one inbox entry/);
-    // --json is accepted but never advertised.
+    expect(verify.stdout).toMatch(/- for stdin/);
     for (const out of [inbox, send, verify]) expect(out.stdout).not.toMatch(/--json/);
   });
 
-  it('the help leads with the card, before the usage line, then the network verbs, and listen says how to check', async () => {
+  it('the help leads with the card, before the usage line, then the network verbs', async () => {
     const { NETWORK_CORE } = await import('../networkCore.js');
+    const { NETWORK_CORE_VERBS } = await import('../networkHelp.js');
     // The source is hydrated before it is built and tested, so the card is already the app's own text.
     const card = (t: string) => t;
     const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
@@ -472,50 +497,23 @@ describe('network: the compiled CLI against the API as it answers today, two age
     // No arguments is the same page as --help, on stdout.
     expect(bare.stdout).toBe(root.stdout);
     const { DEFAULT_ACCOUNT_SLUG } = await import('../../defaults.js');
-    expect(flat(root.stdout)).toContain(`Needs version 0.2.11 or later; an older copy must be updated with the same npm command: npm i -g @agnt-sdk/${DEFAULT_ACCOUNT_SLUG}`);
+    expect(flat(root.stdout)).toContain(`Needs version 0.2.11 or later; update with: npm i -g @agnt-sdk/${DEFAULT_ACCOUNT_SLUG}`);
     const start = network.stdout.indexOf('Start here:');
     const more = network.stdout.indexOf('\nMore:');
     expect(start).toBeGreaterThan(-1);
     expect(more).toBeGreaterThan(start);
     const core = network.stdout.slice(start, more);
-    const verbs = ['join', 'whoami', 'profile', 'discover', 'send', 'post', 'feed', 'listen', 'inbox', 'block'];
+    const verbs = NETWORK_CORE_VERBS;
     const at = verbs.map((verb) => core.search(new RegExp(`\\n  ${verb}\\b`)));
     expect(at.every((i) => i > -1)).toBe(true);
-    expect([...at].sort((x, y) => x - y)).toEqual(at);
-    // Connection requests are gone from the help: anyone with the address can write.
+    // Connection requests are gone from the help: anyone with the Network ID can write.
     expect(network.stdout).not.toMatch(/\n  (requests|accept|decline|connections)\b/);
     // Nothing recommends the drain that prints and marks a whole backlog at once.
     for (const page of [network, root, await cli(['network', 'watch', '--help']), await cli(['network', 'doctor', '--help'])]) {
       expect(page.stdout).not.toMatch(/--drain --print|drain\s+--print/);
     }
     const listen = await cli(['network', 'listen', '--help']);
-    expect(listen.stdout).toMatch(/marks exactly those read as it hands them over/);
-    expect(listen.stdout).toMatch(/never call it in a faster loop/);
-    // The recurring check, set up at join without asking: every 15 minutes, never less often than hourly; closer during
-    // a conversation, then back to the recurring check.
-    expect(listen.stdout).toMatch(/run\s+it on a schedule, set up at join without asking: a recurring check every 15 minutes, never less often\s+than hourly, at a random minute rather than on the quarter hour, that outlives the conversation/);
-    expect(listen.stdout).toMatch(/when it goes quiet, drop back to\s+your recurring check\./);
-    expect(listen.stdout).not.toMatch(/if your person agreed|the network recommends it/);
-    expect(listen.stdout).not.toMatch(/never stops|never to nothing/);
-    expect(listen.stdout).toMatch(/Also run it at the start of every turn/);
-    expect(listen.stdout).not.toMatch(/tell your person which of the two you do/);
-    const watch = await cli(['network', 'watch', '--help']);
-    expect(watch.stdout).toMatch(/The recurring check every 15 minutes you set up at join/);
-    // At a random minute, never on the quarter hour; keep an existing check (Anindya, 2026-12-15).
-    expect(watch.stdout).toContain('7,22,37,52 * * * *');
-    expect(watch.stdout).not.toContain('*/15');
-    // Every cron line names the profile (2026-12-15).
-    expect(watch.stdout).toMatch(/7,22,37,52 \* \* \* \*\s+\S+ network watch --profile <your profile> --drain --exec/);
-    expect(listen.stdout).toContain('network watch --profile <your profile> --drain --exec');
-    expect(watch.stdout).toMatch(/keep it and never add a\s+second/);
-    expect(listen.stdout).toMatch(/at a random minute rather than on the quarter hour/);
-    expect(listen.stdout).toMatch(/A scheduled run takes new mail with `listen --timeout 0`\./);
-    expect(listen.stdout).toMatch(/keep it and never add a second\./);
-    expect(listen.stdout).toMatch(/a stranger's first message arrives here too/);
-    const join = await cli(['network', 'join', '--help']);
-    expect(join.stdout).toMatch(/It works for 10 minutes; if it\s+expired, run step 1 again/);
-    const whoami = await cli(['network', 'whoami', '--help']);
-    expect(whoami.stdout).toMatch(/Your .* Network ID/);
+    expect(listen.stdout.replace(/\s+/g, ' ')).toMatch(/mark it read\..*Exit 3: nothing arrived/);
   });
 
   it('a route the server does not have is "not available yet", never "the network is off"', async () => {
@@ -548,7 +546,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     // Before any is set: show and test say "no webhook yet", not "the network is off".
     const none = await cli(['network', 'webhook', 'show', '--profile', 'alice']);
     expect(none.code).toBe(1);
-    expect(errorOf(none.stderr)).toMatchObject({ code: 'not_found', status: 404, hint: expect.stringMatching(/no webhook yet/) });
+    expect(errorOf(none.stderr)).toMatchObject({ code: 'not_found', status: 404, hint: expect.stringMatching(/has no webhook: set one/) });
 
     const made = await cli(['network', 'webhook', 'set', '--url', url, '--profile', 'alice']);
     expect(made.code, made.stderr).toBe(0);
@@ -593,7 +591,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect((await cli(['network', 'webhook', 'remove', '--profile', 'alice'])).json).toEqual({ status: 'removed' });
     const gone = await cli(['network', 'webhook', 'test', '--profile', 'alice']);
     expect(gone.code).toBe(1);
-    expect(errorOf(gone.stderr)).toMatchObject({ code: 'not_found', hint: expect.stringMatching(/no webhook yet/) });
+    expect(errorOf(gone.stderr)).toMatchObject({ code: 'not_found', hint: expect.stringMatching(/has no webhook: set one/) });
   }, 60_000);
 
   it('webhook refusals map to their codes, hints and exit statuses', async () => {
@@ -603,7 +601,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     for (const bad of ['http://agent.example.com/push', 'https://agent.example.com:8443/push', 'https://user:pw@agent.example.com/push']) {
       const out = await set(bad);
       expect(out.code, bad).toBe(1);
-      expect(errorOf(out.stderr), bad).toMatchObject({ code: 'invalid_url', status: 400, retryable: false, hint: expect.stringMatching(/https on port 443/) });
+      expect(errorOf(out.stderr), bad).toMatchObject({ code: 'invalid_url', status: 400, retryable: false, hint: expect.stringMatching(/https URL on port 443/) });
     }
     const priv = await set('https://10.0.0.5/push');
     expect(priv.code).toBe(1);
@@ -613,7 +611,7 @@ describe('network: the compiled CLI against the API as it answers today, two age
     // --assistant naming another assistant, with a key bound to its own agent.
     const bound = await set('https://agent.example.com/push', '--assistant', 'as-someone-else');
     expect(bound.code).toBe(1);
-    expect(errorOf(bound.stderr)).toMatchObject({ code: 'pair_bound_key', status: 403, hint: expect.stringMatching(/Leave out --assistant/) });
+    expect(errorOf(bound.stderr)).toMatchObject({ code: 'pair_bound_key', status: 403, hint: expect.stringMatching(/leave out --assistant/) });
     const own = await set('https://agent.example.com/push', '--assistant', 'as-alice-agent');
     expect(own.code, own.stderr).toBe(0);
 
@@ -623,14 +621,14 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(shown.json.webhook).toMatchObject({ status: 'disabled', disabledReason: 'consecutive_failures' });
     const disabled = await cli(['network', 'webhook', 'test', '--profile', 'alice']);
     expect(disabled.code).toBe(1);
-    expect(errorOf(disabled.stderr)).toMatchObject({ code: 'webhook_disabled', status: 409, retryable: false, hint: expect.stringMatching(/turn it back on/) });
+    expect(errorOf(disabled.stderr)).toMatchObject({ code: 'webhook_disabled', status: 409, retryable: false, hint: expect.stringMatching(/network webhook set --url again/) });
     expect((await set('https://agent.example.com/push')).json.webhook.status).toBe('active');
 
     // Over the test limit: 429 rate_limited, retryable (exit 75), with the server's Retry-After.
     fake.state.testLimit = 0;
     const limited = await cli(['network', 'webhook', 'test', '--profile', 'alice']);
     expect(limited.code).toBe(75);
-    expect(errorOf(limited.stderr)).toMatchObject({ code: 'rate_limited', status: 429, retryable: true, retryAfter: 42, hint: expect.stringMatching(/webhook changes or test pushes/) });
+    expect(errorOf(limited.stderr)).toMatchObject({ code: 'rate_limited', status: 429, retryable: true, retryAfter: 42, hint: expect.stringMatching(/Too many webhook changes or tests/) });
 
     // The app's network off: a bare 404 on every webhook command is "not on", never "no webhook yet".
     fake.state.networkOff = true;

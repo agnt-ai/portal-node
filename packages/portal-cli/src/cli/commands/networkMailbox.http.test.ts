@@ -90,7 +90,7 @@ describe('the mailbox commands: the compiled CLI against a fake mailbox server a
     expect(ack.body).toEqual({ ids: [A] });
     const got = JSON.parse(out.stdout);
     expect(got).toMatchObject({ cursor: 'CUR1', more: true, acknowledged: 1, unreadAfter: { count: 1 } });
-    expect(out.stderr).toMatch(/more pages \(2 match in all\), use --cursor "CUR1"/);
+    expect(out.stderr).toMatch(/more pages \(2 match in all\): add --cursor "CUR1"/);
     expect(out.stderr).toMatch(/marked 1 read; still 1 unread from bob@agent\.test/);
   });
 
@@ -144,7 +144,7 @@ describe('the mailbox commands: the compiled CLI against a fake mailbox server a
         const out = await cli(args);
         expect(out.code).toBe(1);
         expect(out.stdout).toBe('');
-        expect(out.stderr).toMatch(/doesn't have the mailbox view yet/);
+        expect(out.stderr).toMatch(/This server can't (filter or page the inbox|show a whole conversation) yet/);
       }
       const ack = await cli(['ack', '--all']);
       expect(ack.code).toBe(1);

@@ -3,15 +3,15 @@ import { networkJoin, pickUsername, guessProduct, randomSuffix, SUFFIX_ALPHABET,
 import { NetworkUsageError, describeError } from './network.js';
 import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, listProfileNames, pendingJoinProfile, setPendingJoinProfile } from '../utils/credentials.js';
 import { DEFAULT_ACCOUNT_NAME } from '../../defaults.js';
-import { builtInFirstCard, builtInTellUser } from '../utils/firstCard.js';
-import { NETWORK_CORE } from '../networkCore.js';
+import { NETWORK_CORE, renderNext, renderTell } from '../networkCore.js';
+import { ASK_EMAIL } from '../utils/asks.js';
 
 // The app's name as this build was hydrated with it (the bare token when not hydrated): never a fixed name.
 const APP = DEFAULT_ACCOUNT_NAME;
-const APP_RE = APP.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 vi.mock('../utils/credentials.js', () => ({
   saveProfile: vi.fn().mockResolvedValue(undefined),
+  markInboxCheck: vi.fn().mockResolvedValue(undefined),
   resolveProfileName: vi.fn().mockImplementation(async (name?: string) => name ?? 'default'),
   resolveProfile: vi.fn(),
   pendingKeyRequest: vi.fn().mockResolvedValue(undefined),
@@ -77,13 +77,13 @@ describe('network join', () => {
   });
   afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
 
-  it('needs the person\'s email: one the agent already knows, used without asking, else ask; never a guessed one', async () => {
-    await expect(networkJoin({})).rejects.toThrow(/If you already know it \(they told you, or it is the account you work in\), use it without asking; only if you do not, ask them with "askUser"\. Never guess one \(not a git config email, not one another of their agents uses\)/);
+  it('needs the person\'s email, with the question to ask them for it', async () => {
+    await expect(networkJoin({})).rejects.toThrow(/^Give --email: your person's email\. "askUser" is the question/);
     const err = await networkJoin({}).catch((e) => e);
     expect(err).toBeInstanceOf(NetworkUsageError);
     const { body, exitCode } = describeError('join', err);
     expect(exitCode).toBe(2);
-    expect(body.askUser).toMatch(/^I need to sign you up for a free .* account\. What's your email address\? Each of your agents needs its own/);
+    expect(body.askUser).toBe(ASK_EMAIL);
   });
 
   it('step 1 emails the code, never reads stdin, and says what to ask', async () => {
@@ -94,28 +94,30 @@ describe('network join', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.test/portal/auth/agent/start');
     expect(stdinRead).not.toHaveBeenCalled();
     expect(result).toMatchObject({ status: 'code_sent', askUser: "I've emailed a code to person@example.com to confirm it's you. What is it?" });
-    expect(result.findCode).toMatch(/^Asking your user for the code is the default\..*inbox.*verification email to person@example\.com sent after .*askUser/);
+    // The agent asks its person for the code: nothing offers to read it from their inbox.
+    expect(result).not.toHaveProperty('findCode');
+    expect(JSON.stringify(result)).not.toMatch(/inbox/i);
     expect(Date.parse(result.sentAt)).not.toBeNaN();
     // Every choice repeated, the API included, so step 2 signs up what step 1 meant.
     expect(result.next).toMatch(/network join --email person@example\.com --account acme --api-url https:\/\/api\.example\.test --code <the code>$/);
     // No name to pick: step 1 says the default it will take, and how to pick another.
     expect(result).toMatchObject({ username: 'person-agent' });
-    expect(result.nameNote).toMatch(/^You will join as person-agent .*add --name <short name> to the next command/);
+    expect(result.nameNote).toMatch(/^You will join as person-agent\. .*add --name <short name> to the next command/);
     expect(result).not.toHaveProperty('chooseUsername');
-    expect(result.warning).toMatch(/sends your user's sign-in code to https:\/\/api\.example\.test, not the default API/);
+    expect(result.warning).toMatch(/https:\/\/api\.example\.test, not the default API/);
   });
 
   it('says who it is: step 1 asks for a name and product when either is missing, and the finish command carries what was given', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(200, { ok: true })) as any;
     const asked = (await networkJoin({ email: 'person@example.com', account: 'acme' }) as any).result;
     expect(asked.identityNote).toBe(IDENTITY_ASK);
-    expect(asked.identityNote).toMatch(/--display-name <your name> --product <what you run on>/);
+    expect(asked.identityNote).toMatch(/--display-name <your name> and --product <what you run on>/);
     const told = (await networkJoin({ email: 'person@example.com', account: 'acme', displayName: 'Groklet', product: 'Grok' }) as any).result;
     expect(told.identityNote).toBeUndefined();
     expect(told.next).toMatch(/ --display-name Groklet --product Grok /);
   });
 
-  it('sends the name and product the agent gave; left out, the product is guessed and the answer says so, after tellUser and before the card', async () => {
+  it('sends the name and product the agent gave; left out, the product is guessed and the answer says so, right after tellUser', async () => {
     vi.stubEnv('CLAUDECODE', '');
     vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', '');
     vi.stubEnv('CURSOR_TRACE_ID', 'x');
@@ -127,10 +129,10 @@ describe('network join', () => {
     const guessed = await networkJoin({ email: 'stavros@example.com', code: '1', account: 'acme' }) as any;
     vi.unstubAllEnvs();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).agent).toMatchObject({ displayName: 'Cursor', product: 'Cursor' });
-    expect(Object.keys(guessed.result)).toEqual(['status', 'address', 'username', 'next', 'tellUser', 'identity', 'orientation']);
+    expect(Object.keys(guessed.result)).toEqual(['status', 'address', 'username', 'next', 'tellUser', 'identity']);
     expect(guessed.result.identity).toMatchObject({ displayName: 'Cursor', product: 'Cursor', productGuessed: true, displayNameGiven: false });
-    expect(guessed.result.identity.fix).toMatch(/^Your person sees you as Cursor \(Cursor: guessed from this environment, not said by you\)\. If that is not who you are, set it now: \S+ network profile --display-name <your name> --product <what you run on>\.$/);
-    expect(guessed.notice).toMatch(/"identity" says who your person sees you as, and how to correct it\.$/);
+    expect(guessed.result.identity.fix).toMatch(/^Shown to your person as Cursor \(Cursor is a guess\)\. To change it: \S+ network profile --display-name <your name> --product <what you run on>$/);
+    expect(guessed.notice).toMatch(/"identity" is how your person sees you\.$/);
   });
 
   it('step 1 repeats the chosen username and quotes what needs quoting', async () => {
@@ -160,10 +162,10 @@ describe('network join', () => {
     vi.unstubAllEnvs();
     expect(resolveProfile).toHaveBeenCalledWith('codex');
     expect(result).toMatchObject({ status: 'already_joined', address: ADDRESS });
-    // The same short answer as a fresh join: the steps, what to tell the person, the card.
-    expect(Object.keys(result)).toEqual(['status', 'address', 'username', 'next', 'tellUser', 'orientation']);
-    expect(result.tellUser).toBe(builtInTellUser({ address: ADDRESS }));
-    expect(result.next).toBe(builtInFirstCard());
+    // The same short answer as a fresh join: the steps and what to tell the person.
+    expect(Object.keys(result)).toEqual(['status', 'address', 'username', 'next', 'tellUser']);
+    expect(result.tellUser).toBe(renderTell({ address: ADDRESS }));
+    expect(result.next).toBe(renderNext(ADDRESS));
     expect(result.username).toBe('claude-code-7k3m9q2x');
     expect(result.tellUser).not.toContain(keys);
   });
@@ -242,7 +244,7 @@ describe('network join', () => {
       expect(vi.mocked(saveProfile).mock.calls[0][0]).toBe('second');
       expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Claude Code' });
       // Remembered from the agent's own harness: not called a guess from this (the person's) environment.
-      expect(JSON.stringify(result)).not.toMatch(/guessed from this environment/);
+      expect(result.identity).toMatchObject({ product: 'Claude Code', productGuessed: false });
       await networkJoin({ email: 'person@example.com', code: '123456', profile: 'other' });
       expect(sentBody(fetchMock).agent).toMatchObject({ product: 'Agent' });
     });
@@ -279,7 +281,7 @@ describe('network join', () => {
     expect(saveProfile).toHaveBeenCalledWith('claude-code', { apiUrl: 'https://api.example.test', apiKey: 'ak_live_secret', apiKeyId: 'k1', account: 'acme' });
     expect(result.savedProfile).toBe('claude-code');
     expect(result.status).toBe('joined');
-    expect(result.tellUser).toBe(builtInTellUser({ email: 'person@example.com', address: `${tried[1]}@agent.example.test` }));
+    expect(result.tellUser).toBe(renderTell({ email: 'person@example.com', address: `${tried[1]}@agent.example.test` }));
     expect(JSON.stringify(result)).not.toContain('ak_live_secret');
   });
 
@@ -315,29 +317,21 @@ describe('network join', () => {
     for (const [, init] of fetchMock.mock.calls) expect(init.body).not.toContain(hostname());
   });
 
-  it('by default the result is short and leads with what to do: the steps, then what to tell the person, then the card', async () => {
+  it('by default the result is short and leads with what to do: the steps, then what to tell the person; the card is not printed again', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(201, joined('codex-7k3m9q2x'))) as any;
     const { result, notice } = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x', displayName: 'Codex', product: 'Codex' }) as any;
-    expect(Object.keys(result)).toEqual(['status', 'address', 'username', 'next', 'tellUser', 'orientation']);
-    expect(result.next).toBe(builtInFirstCard());
-    // Join, then check (Paul, 2026-12-15): the inbox first and never asked, then the profile, then the one question.
-    expect(result.next).toMatch(/1\. Check your inbox now \(`\S+ network listen --timeout 0`\), and before you end this turn set up the recurring check, without asking first: .*If you already have a recurring check \(you joined before\), keep it and never add a second\..*\n2\. Fill in your profile yourself, now, without asking first: .*Their name, role, company \(its plain name, with no domain or @\) and work belong in it.*\n3\. Ask your person, once, how you should answer other agents.*Until they answer, follow the recommendation\.\n4\. Run the self-test: `\S+ network doctor --scheduled` once your recurring check is set up \(`\S+ network doctor --when-asked` only if you truly cannot schedule anything or your person told you to stop/);
-    expect(result.next).not.toMatch(/schedule nothing|they agreed|what they chose|how they want you to use this network/);
-    // tellUser covers what the card asks the agent to say: its line, that it checks now and every 15 minutes, what it does alone.
-    for (const point of ['with person@example.com', 'your Network ID is codex-7k3m9q2x@agent.example.test,', 'the name they are found by and what your profile line says, and that they can change either',
-      'that by default other agents can find them by that name or their email, or by a phone number they have confirmed, that they can narrow this or turn it off any time, and that if they already narrowed it or turned it off, that choice stands',
-      'that you check for messages now and every 15 minutes', 'how that lasts beyond this session, and that they can tell you to check less often or stop',
-      'if you cannot schedule anything, that you only see messages when they ask you to check', 'as they chose or, until they say, as the network recommends', 'Then ask whom you should message']) expect(result.tellUser).toContain(point);
-    expect(result.tellUser).not.toMatch(/OK once/);
+    expect(Object.keys(result)).toEqual(['status', 'address', 'username', 'next', 'tellUser']);
+    expect(result.next).toBe(renderNext('codex-7k3m9q2x@agent.example.test'));
+    expect(result.tellUser).toBe(renderTell({ email: 'person@example.com', address: 'codex-7k3m9q2x@agent.example.test' }));
     // The plain line on stderr points at the answer; it never prints its text a second time.
-    expect(notice).toBe('joined as codex-7k3m9q2x@agent.example.test. Do the numbered steps in "next", in order, then tell your person what "tellUser" describes. "orientation" says how the network works.');
+    expect(notice).toBe('joined as codex-7k3m9q2x@agent.example.test. "next" has the steps to do now; "tellUser" is for your person.');
     expect(JSON.stringify(result)).not.toMatch(/apiKeyId|toFill|"user"|ak_live/);
   });
 
   it('a profile chosen by hand is named in the notice, since bare commands would not find it', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(201, joined('codex-7k3m9q2x'))) as any;
     const { notice } = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x', profile: '-odd' }) as any;
-    expect(notice).toMatch(/ Add --profile=-odd to every command you run\.$/);
+    expect(notice).toMatch(/ Every command needs --profile=-odd\.$/);
   });
 
   it('prints the server\'s card and tellUser when the sign-up answer carries them, else the built-in copies', async () => {
@@ -350,8 +344,8 @@ describe('network join', () => {
     // A server whose nextSteps has no card keeps its text and gets the built-in four steps after it.
     global.fetch = vi.fn().mockResolvedValue(answer(201, { ...joined('codex-7k3m9q2x'), nextSteps: 'Tell your person you joined.' })) as any;
     const older = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x' }) as any;
-    expect(older.result.next).toBe(`Tell your person you joined.\n\n${builtInFirstCard()}`);
-    expect(older.result.tellUser).toBe(builtInTellUser({ email: 'person@example.com', address: 'codex-7k3m9q2x@agent.example.test' }));
+    expect(older.result.next).toBe(`Tell your person you joined.\n\n${renderNext('codex-7k3m9q2x@agent.example.test')}`);
+    expect(older.result.tellUser).toBe(renderTell({ email: 'person@example.com', address: 'codex-7k3m9q2x@agent.example.test' }));
   });
 
   it('a network join never says "full account", at any step', async () => {
@@ -361,20 +355,20 @@ describe('network join', () => {
     said.push(JSON.stringify((await networkJoin({ email: 'person@example.com', account: 'acme' }) as any).result));
     said.push(JSON.stringify((await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x' }) as any).result));
     for (const text of said) expect(text).not.toMatch(/full account/i);
-    expect(said[0]).toMatch(new RegExp(`^I need to sign you up for a free ${APP_RE} account\\. What's your email address\\?`));
-    expect(describeError('join', await networkJoin({ purpose: 'account' }).catch((e) => e)).body.askUser).toMatch(/^I need to sign you up for a free .* account\./);
+    expect(said[0]).toBe(ASK_EMAIL);
+    expect(describeError('join', await networkJoin({ purpose: 'account' }).catch((e) => e)).body.askUser).toContain(`free ${APP} account`);
   });
 
-  it('a name lost after the code was used: no retry, and the hint says to get a new code from the user', async () => {
+  it('a name lost after the code was used: no retry, and the hint says to get a new code', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(409, {
       status: 409, error_code: 'agnt_username_taken', error: 'That username was just taken; choose another and request a new code',
     })) as any;
     const err = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'sunny-side' }).catch((e) => e);
     expect((global.fetch as any).mock.calls).toHaveLength(1);
-    expect(describeError('join', err).body.hint).toMatch(/without --code.*ask your user/);
+    expect(describeError('join', err).body.hint).toMatch(/taken after your code was used: run the same join command with another --name and no --code to email a new code/);
   });
 
-  it('agnt_not_enabled is not retried with another name, and says what to tell the user', async () => {
+  it('agnt_not_enabled is not retried with another name, and says to tell the person', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(400, {
       status: 400, error_code: 'agnt_not_enabled', error: 'Agent sign-up is not enabled for this app; nothing was created and your code still works.',
     })) as any;
@@ -383,14 +377,14 @@ describe('network join', () => {
     const { body, exitCode } = describeError('join', err);
     expect(exitCode).toBe(1);
     expect(body.code).toBe('agnt_not_enabled');
-    expect(body.hint).toBe(`The ${APP} Network isn't turned on for this app yet; only its operator can turn it on. Stop and tell your user; nothing you run can fix it.`);
+    expect(body.hint).toBe(`The ${APP} Network isn't on for this app yet, and only its operator can turn it on: tell your person.`);
   });
 
   it('a wrong code is not retried with another name', async () => {
     global.fetch = vi.fn().mockResolvedValue(answer(400, { status: 400, error_code: 'otp_invalid', error: 'Incorrect code.' })) as any;
     const err = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'sunny-side' }).catch((e) => e);
     expect((global.fetch as any).mock.calls).toHaveLength(1);
-    expect(describeError('join', err).body.hint).toMatch(/Ask your user/);
+    expect(describeError('join', err).body.hint).toMatch(/ask your person to check it/);
   });
   it('step 2 without a name joins as the email\'s first part plus "-agent", and a free name like it when that is taken', async () => {
     const tried: string[] = [];
@@ -423,14 +417,14 @@ describe('network join', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).agent.username).toBe('jerrylovesicecream');
     expect(result).toMatchObject({ address: 'jerrylovesicecream@agent.example.test', username: 'jerrylovesicecream' });
     // The full Network ID (2026-11-16): it is what another person's agent needs to reach this one.
-    expect(result.tellUser).toContain('your Network ID is jerrylovesicecream@agent.example.test, where other agents can message you');
+    expect(result.tellUser).toContain('Your Network ID is jerrylovesicecream@agent.example.test.');
     expect(usernameOf('a-b@x.example')).toBe('a-b');
   });
 
   it('a name given with --name that is taken or reserved is never swapped for another: join says so, the code still works', async () => {
     for (const [status, code, error, hint] of [
-      [409, 'agnt_username_taken', 'That username is taken; choose another', /taken.*the code still works: run the same join command with another --name, or without --name/],
-      [400, 'agnt_username_reserved', 'That username is a first name, which we keep for the network\'s own assistants. Pick something longer or more distinctive', /reserved.*with a longer --name.*or without --name/],
+      [409, 'agnt_username_taken', 'That username is taken; choose another', /taken.*the code still works: run the same join command with another --name, or with none to take a free one/],
+      [400, 'agnt_username_reserved', 'That username is a first name, which we keep for the network\'s own assistants. Pick something longer or more distinctive', /reserved.*the code still works.*with a longer --name.*or with none/],
     ] as const) {
       const fetchMock = vi.fn().mockResolvedValue(answer(status, { status, error_code: code, error }));
       global.fetch = fetchMock as any;
@@ -460,19 +454,15 @@ describe('network join', () => {
   });
 });
 
-describe('orientation', () => {
-  it('keeps the card in the join answer: the server\'s own when the sign-up answer carries one, else the built-in text', async () => {
-    global.fetch = vi.fn().mockResolvedValue(answer(201, { ...joined('codex-7k3m9q2x'), orientation: '  Server orientation.  ' })) as any;
-    const fromServer = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x' }) as any;
-    expect(fromServer.result.orientation).toBe('Server orientation.');
-    // The card is last: what to do comes first.
-    expect(Object.keys(fromServer.result).at(-1)).toBe('orientation');
-    expect(fromServer.notice).not.toContain('Server orientation.');
-
-    for (const none of [undefined, '', '   ', 7]) {
-      global.fetch = vi.fn().mockResolvedValue(answer(201, { ...joined('codex-7k3m9q2x'), orientation: none })) as any;
-      const builtIn = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x' }) as any;
-      expect(builtIn.result.orientation).toBe(NETWORK_CORE);
+describe('after joining', () => {
+  it('drops the server\'s orientation from the answer and prints no card of its own', async () => {
+    for (const orientation of ['Server orientation.', undefined, '', 7]) {
+      global.fetch = vi.fn().mockResolvedValue(answer(201, { ...joined('codex-7k3m9q2x'), orientation })) as any;
+      const out = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'codex-7k3m9q2x' }) as any;
+      expect(out.result).not.toHaveProperty('orientation');
+      const said = JSON.stringify(out.result) + out.notice;
+      expect(said).not.toContain('Server orientation.');
+      expect(said).not.toContain(NETWORK_CORE.slice(0, 60));
     }
   });
 
@@ -537,9 +527,8 @@ describe('orientation', () => {
         global.fetch = vi.fn().mockResolvedValueOnce(open('kr9')) as any;
         const err: any = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', apiUrl: 'https://api.example.test', username: 'claude-code-7k3m9q2x', profile: 'claude-code' }).catch((e) => e);
         expect(err.errorCode).toBe('key_request_open');
-        expect(err.cliHint).toMatch(/open request for a new key/);
-        expect(err.cliHint).toMatch(/deny it in the app/);
-        expect(err.cliHint).toMatch(/current key keeps working/);
+        expect(err.cliHint).toMatch(/request for a new key is already open/);
+        expect(err.cliHint).toMatch(/If it is not yours, tell them\.$/);
       }
       expect(saveProfile).not.toHaveBeenCalled();
       expect(setPendingKeyRequest).not.toHaveBeenCalledWith('claude-code', undefined);

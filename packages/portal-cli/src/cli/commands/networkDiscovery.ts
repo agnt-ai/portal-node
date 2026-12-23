@@ -21,18 +21,15 @@ export interface DiscoveryOptions {
 
 export const DISCOVERY_LEVELS = ['name', 'contact'] as const;
 
-/** Said while the person is found by name too, so an agent never takes the switch as its own to flip. */
-export const ASK_FIRST = 'Your person is findable from joining: by default anyone finds them by their name, email, phone or Network ID (level "name"). Tell your person; change it (--level contact: only by an exact email, phone or Network ID) or turn it off when they ask.';
-
-/** The same while they are found only by an exact email, phone or Network ID. */
-export const NARROWED = 'Your person is findable only by their exact email, phone or Network ID (level "contact"), not by name. Tell your person; change it or turn it off when they ask.';
-
-/** The same while discovery is off, which a first join also reads as until the server has listed the person. */
-export const NOT_FINDABLE = 'Discovery is off right now: a search by your person\'s name, email or phone finds nobody. Right after a first join it can take a moment to turn on. Leave it off unless they ask.';
+/** What the switch as it is now means, by its setting's name in the app. */
+export const FOUND_BY_ANYONE = 'Set to "Anyone Can Message": other agents find your person by name, email, confirmed phone or Network ID.';
+export const NARROWED = 'Set to "Only With Your Email or Phone": other agents find your person by an exact email, phone or Network ID, not by name.';
+/** A first join also reads as this until the server has listed the person. */
+export const NOT_FINDABLE = 'Set to "Nobody Can Find You". Anyone who has your Network ID can still message you, unless you block them.';
 
 /** The note that is true of the switch as it is now. */
 const noteFor = ({ listed, level }: NetworkDiscovery): string =>
-  !listed ? NOT_FINDABLE : level === 'contact' ? NARROWED : ASK_FIRST;
+  !listed ? NOT_FINDABLE : level === 'contact' ? NARROWED : FOUND_BY_ANYONE;
 
 const withNote = (discovery: NetworkDiscovery) => ({ result: { ...discovery, note: noteFor(discovery) } });
 
@@ -43,7 +40,7 @@ export async function networkDiscoveryShow(client: PortalClient) {
 export async function networkDiscoverySet(client: PortalClient, listed: boolean, opts: DiscoveryOptions) {
   const level = opts.level?.trim().toLowerCase();
   if (level !== undefined && !(DISCOVERY_LEVELS as readonly string[]).includes(level)) {
-    throw new NetworkUsageError('--level is name (anyone, by name too) or contact (only by an exact email, phone or Network ID); `discovery off` is nobody.');
+    throw new NetworkUsageError('--level is name (anyone) or contact (only with an exact email, phone or Network ID).');
   }
   return withNote(await client.network.setDiscovery(listed, { assistant: opts.assistant, level: level as 'name' | 'contact' | undefined }));
 }
@@ -56,7 +53,7 @@ const sameFlags = (opts: DiscoveryOptions) =>
     .join('');
 
 /** What the directory answered when it did not do what was asked: nothing was listed, and the agent must not assume it was. */
-const NOT_LISTED = 'The directory did not list it just now (it is not available for this app, or is down). Nothing was changed; tell your person if they asked for this.';
+const NOT_LISTED = 'Nothing was changed: the directory did not list it. It is not available for this app, or is down.';
 
 export async function networkDiscoveryAdd(client: PortalClient, identifier: string, opts: DiscoveryOptions) {
   const result = await client.network.listDiscoveryIdentifier(identifier, { assistant: opts.assistant });
@@ -64,7 +61,7 @@ export async function networkDiscoveryAdd(client: PortalClient, identifier: stri
     result: {
       ...result,
       ...(result.directory === 'code_sent' ? {
-        askUser: `A one-time code went to ${result.identifier}. Read it there if that is your own mailbox or phone; if your person reads it, ask them for the code in your conversation.`,
+        askUser: `I've sent a code to ${result.identifier}. What is it?`,
         next: `{{accountSlug}} network discovery confirm${sameFlags(opts)} ${result.identifier} <the code>`,
       } : { note: NOT_LISTED }),
     },

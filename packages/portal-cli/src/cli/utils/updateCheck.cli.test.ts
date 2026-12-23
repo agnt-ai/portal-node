@@ -122,7 +122,7 @@ describe('the compiled CLI with the update check on', () => {
   });
 
   it('exit codes and stdout are the same with the check on and off; the only difference is the notice before stderr', async () => {
-    for (const args of [['profiles', 'list', '--json'], ['tasks', 'list'], ['bogus-command'], ['agent-guide', '--for', 'nowhere']]) {
+    for (const args of [['profiles', 'list', '--json'], ['tasks', 'list'], ['bogus-command'], ['agent-guide', '--to', 'nowhere']]) {
       await seed(NEWER);
       const on = await run(args);
       const off = await run(args, { env: { NETWORK_NO_UPDATE_CHECK: '1' } });
@@ -131,7 +131,7 @@ describe('the compiled CLI with the update check on', () => {
       expect(on.stderr, args.join(' ')).toBe(notice() + off.stderr);
     }
     expect((await run(['tasks', 'list'], { env: { NETWORK_NO_UPDATE_CHECK: '1' } })).code).toBe(1);
-    expect((await run(['agent-guide', '--for', 'nowhere'], { env: { NETWORK_NO_UPDATE_CHECK: '1' } })).code).toBe(2);
+    expect((await run(['agent-guide', '--to', 'nowhere'], { env: { NETWORK_NO_UPDATE_CHECK: '1' } })).code).toBe(2);
   });
 
   it('a closed stderr never fails the command', async () => {

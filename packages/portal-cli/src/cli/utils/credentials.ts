@@ -330,6 +330,47 @@ export async function scheduledProfileName(profile?: string): Promise<string> {
   return profile || (await resolveProfileName().catch(() => 'default'));
 }
 
+/** How often a running watch or a repeated listen writes the time of its check: often enough for "in the last hour". */
+export const LAST_CHECK_EVERY_MS = 5 * 60_000;
+
+/**
+ * Where one profile's last inbox check is kept: its own small file, never the config. A check is recorded every few
+ * minutes by a scheduled watch while a live session may be writing the config (a pending join, the default profile),
+ * and a read-then-write of one shared file would lose one of the two, or rewrite a config it could not read.
+ */
+async function lastCheckPath(profile: string | undefined): Promise<string> {
+  const { homedir } = await import('os');
+  const { join } = await import('path');
+  return join(accountDir(homedir(), join), 'checks', encodeURIComponent(await resolveProfileName(profile)));
+}
+
+/** Record that this profile's agent checked its inbox just now; not written again within LAST_CHECK_EVERY_MS. */
+export async function markInboxCheck(profile: string | undefined, at: Date = new Date()): Promise<void> {
+  const { dirname } = await import('path');
+  const { mkdir, writeFile, rename, rm } = await import('fs/promises');
+  const { randomBytes } = await import('crypto');
+  const path = await lastCheckPath(profile);
+  const age = at.getTime() - Date.parse((await lastInboxCheck(profile)) ?? '');
+  if (age >= 0 && age < LAST_CHECK_EVERY_MS) return;
+  await mkdir(dirname(path), { recursive: true });
+  // Whole or not at all, under a name no other write shares: a reader never sees half a time.
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}`;
+  try {
+    await writeFile(tmp, `${at.toISOString()}\n`, 'utf-8');
+    await rename(tmp, path);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** When this profile's agent last checked its inbox here, or undefined when it never did (or the time cannot be read). */
+export async function lastInboxCheck(profile: string | undefined): Promise<string | undefined> {
+  const { readFile } = await import('fs/promises');
+  const at = (await readFile(await lastCheckPath(profile), 'utf-8').catch(() => '')).trim();
+  return Number.isNaN(Date.parse(at)) ? undefined : at;
+}
+
 /** When this profile's agent said it checks on a schedule, or undefined if it never did. */
 export async function scheduledCheckSince(profile: string | undefined): Promise<string | undefined> {
   const at = (await readConfig()).scheduledChecks?.[profile ?? ''];

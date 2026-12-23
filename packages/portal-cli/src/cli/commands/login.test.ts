@@ -3,6 +3,8 @@ import { signupFieldsFrom, verifyErrorHint, verifyExitCode, finishCommand, tellU
 import { saveProfile } from '../utils/credentials.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { DEFAULT_ACCOUNT_NAME } from '../../defaults.js';
+import { renderNext } from '../networkCore.js';
+import { ASK_EMAIL } from '../utils/asks.js';
 
 // The app's name as this build was hydrated with it (the bare token when not hydrated): never a fixed name.
 const APP = DEFAULT_ACCOUNT_NAME;
@@ -58,7 +60,7 @@ describe('verifyErrorHint', () => {
 
   it('a taken username after the code was spent: ask for a new code', () => {
     const hint = verifyErrorHint(err(409, 'agnt_username_taken', 'That username was just taken; choose another and request a new code'), '123456')!;
-    expect(hint).toMatch(/without --code/);
+    expect(hint).toMatch(/no --code/);
     expect(hint).not.toContain('123456');
   });
 
@@ -68,9 +70,9 @@ describe('verifyErrorHint', () => {
     }
   });
 
-  it('agnt_not_enabled: only the operator can turn it on; stop and tell the user (exit 1)', () => {
+  it('agnt_not_enabled: only the operator can turn it on; tell the person (exit 1)', () => {
     const e = err(400, 'agnt_not_enabled', 'Agent sign-up is not enabled for this app; nothing was created and your code still works.');
-    expect(verifyErrorHint(e, '313131')).toBe(`The ${APP} Network isn't turned on for this app yet; only its operator can turn it on. Stop and tell your user; nothing you run can fix it.`);
+    expect(verifyErrorHint(e, '313131')).toBe(`The ${APP} Network isn't on for this app yet, and only its operator can turn it on: tell your person.`);
     expect(verifyExitCode(e)).toBe(1);
   });
 
@@ -91,11 +93,12 @@ describe('verifyErrorHint', () => {
     expect(verifyExitCode(e)).toBe(1);
   });
 
-  it('an address with an open key request: claim it if it is yours, else the person denies it first; the code is used', () => {
+  it('an address with an open key request: claim it if it is yours, else tell the person; the code is used', () => {
     const e = err(409, 'key_request_open', 'A new key for this address was already requested');
     const hint = verifyErrorHint(e, '515151')!;
-    expect(hint).toMatch(/open request for a new key/);
-    expect(hint).toMatch(/deny it in the app/);
+    expect(hint).toMatch(/request for a new key is already open/);
+    expect(hint).toMatch(/once your person approves it, run `.*network join` without --code/);
+    expect(hint).toMatch(/If it is not yours, tell them\.$/);
     expect(hint).not.toContain('515151');
     expect(verifyExitCode(e)).toBe(1);
   });
@@ -107,9 +110,9 @@ describe('verifyErrorHint', () => {
     expect(verifyExitCode(err(400, 'otp_expired'))).toBe(1);
   });
 
-  it('an expired code asks for a new one from the user; a wrong code asks them to check it', () => {
-    expect(verifyErrorHint(err(400, 'otp_expired'), '1')).toMatch(/without --code.*ask your user/);
-    expect(verifyErrorHint(err(400, 'otp_invalid'), '1')).toMatch(/Ask your user .* check the code/);
+  it('an expired code needs a new one; a wrong code asks the person to check it', () => {
+    expect(verifyErrorHint(err(400, 'otp_expired'), '1')).toMatch(/can no longer be used: run the same command without --code/);
+    expect(verifyErrorHint(err(400, 'otp_invalid'), '1')).toMatch(/ask your person to check it/);
     expect(verifyExitCode(err(429, 'rate_limited'))).toBe(75);
   });
 
@@ -183,7 +186,7 @@ describe('runLogin against a mocked API', () => {
 
   const plainResponse = { ok: true, user: { id: 'u1', email: 'person@example.com', portalOnboarded: false }, apiKey: 'ak_live_secret', apiKeyId: 'k1' };
 
-  it('step 1, plain: emails the code, never reads stdin, says where to find it and what to ask', async () => {
+  it('step 1, plain: emails the code, never reads stdin, says what to ask, and never to look for it itself', async () => {
     const fetchMock = mockFetch({ ok: true }, 200);
     const stdinRead = vi.spyOn(process.stdin, 'read');
     await runLogin({ email: 'person@example.com', account: 'acme', apiUrl: 'https://api.example.test' });
@@ -192,7 +195,9 @@ describe('runLogin against a mocked API', () => {
     const out = JSON.parse(stdout.join(''));
     expect(out).toMatchObject({ status: 'code_sent', askUser: "I've emailed a code to person@example.com to confirm it's you. What is it?" });
     expect(out.next).toMatch(/ login --email person@example\.com --account acme --api-url https:\/\/api\.example\.test --code <the code>$/);
-    expect(out.findCode).toMatch(/^Asking your user for the code is the default\. If you can read their inbox.*you may take it from there instead, and tell them you did/);
+    // The agent asks its person for the code: nothing offers to read it from their inbox.
+    expect(out).not.toHaveProperty('findCode');
+    expect(stdout.join('') + stderr.join('')).not.toMatch(/inbox/i);
   });
 
   it('the key label is the one given, else the product: never this computer\'s name', async () => {
@@ -231,8 +236,8 @@ describe('runLogin against a mocked API', () => {
     expect(out).toMatchObject({ status: 'code_sent', email: 'person@example.com', askUser: "I've emailed a code to person@example.com to confirm it's you. What is it?" });
     expect(out.next).toContain('--agent-username sally');
     expect(out.next).toContain('--code <the code>');
-    expect(out.findCode).toMatch(/^Asking your user for the code is the default\. If you can read their inbox.*you may take it from there instead, and tell them you did/);
-    expect(stderr.join('')).toMatch(/Otherwise ask your user, in your conversation/);
+    expect(out).not.toHaveProperty('findCode');
+    expect(stderr.join('')).toMatch(/Ask your person: "I've emailed a code to person@example\.com/);
   });
 
   it('step 2 sends the fields with the code, saves the key, and says what to tell the user, with no onboarding step', async () => {
@@ -254,13 +259,15 @@ describe('runLogin against a mocked API', () => {
     const out = JSON.parse(stdout.join(''));
     expect(out.apiKey).toBeUndefined();
     expect(out).toMatchObject({ status: 'connected', purpose: 'network', savedProfile: 'default', agnt: { address: 'sally@agent.example.test' } });
-    expect(out.stayReachable).toMatch(/network listen.*never instead of it.*network webhook set/);
+    // The steps, once, from the one source; no second telling of how to check the inbox.
+    expect(out.firstCard).toBe(renderNext('sally@agent.example.test'));
+    expect(out).not.toHaveProperty('stayReachable');
     expect(out.tellUser).toMatch(/sally@agent\.example\.test/);
     expect(out.connectContacts.urls).toEqual(currentSignupResponse.connectContactsUrl);
     expect(out.connectContacts.askUser).toContain('https://portal.example.test/connections?connect=google');
     const text = stderr.join('');
-    expect(text).toMatch(/Tell your user:/);
-    expect(text).toMatch(/Ask your user: Want me to be able to reach the people you already know\?/);
+    expect(text).toMatch(/Tell your person:/);
+    expect(text).toMatch(/Ask your person: Want me to reach people you already know\?/);
     expect(text).not.toMatch(/onboard|working hours|workingHours|Still to fill/i);
   });
 
@@ -296,7 +303,7 @@ describe('runLogin against a mocked API', () => {
     mockFetch({ status: 400, error_code: 'otp_invalid', error: 'Invalid code' }, 400);
     const exit = vi.spyOn(process, 'exit').mockImplementation(((code: number) => { throw new Error(`exit ${code}`); }) as any);
     await expect(runLogin({ email: 'p@example.com', account: 'acme', code: '9', label: 't' })).rejects.toThrow('exit 1');
-    expect(JSON.parse(stderr.join('')).error).toMatchObject({ code: 'otp_invalid', retryable: false, hint: expect.stringMatching(/check the code/) });
+    expect(JSON.parse(stderr.join('')).error).toMatchObject({ code: 'otp_invalid', retryable: false, hint: expect.stringMatching(/ask your person to check it/) });
     expect(saveProfile).not.toHaveBeenCalled();
     exit.mockRestore();
   });
@@ -424,7 +431,7 @@ describe('runLogin against a mocked API', () => {
     const fetchMock = mockFetch(signupResponse);
     const exit = vi.spyOn(process, 'exit').mockImplementation(((code: number) => { throw new Error(`exit ${code}`); }) as any);
     await expect(runLogin({ email: '' } as any)).rejects.toThrow('exit 2');
-    expect(JSON.parse(stderr.join('')).error.askUser).toMatch(/^I need to sign you up for a free .* account\. What's your email address\? Each of your agents needs its own/);
+    expect(JSON.parse(stderr.join('')).error.askUser).toBe(ASK_EMAIL);
     expect(fetchMock).not.toHaveBeenCalled();
     exit.mockRestore();
   });
@@ -451,7 +458,7 @@ describe('toFillLine: what sign-up says is still worth setting', () => {
       toFill: [{ field: 'timezone', reason: 'missing', set: 'PATCH /profile' }, { field: 'name', reason: 'default', set: 'PATCH /profile' }],
     }, ' --profile claude-code')!;
     expect(line).toContain('timezone (not set); name (only a placeholder made from their email)');
-    expect(line).toContain('ask your user, never guess');
+    expect(line).toContain('ask your person');
     expect(line).toContain(`me update '{"timezone":"<their IANA zone>","firstName":"<first>","lastName":"<last>"}' --profile claude-code`);
   });
 });

@@ -53,37 +53,40 @@ describe('help text', () => {
     }
   });
 
-  it('names NETWORK_API_URL and NETWORK_CLI_PROFILE, and the history gap in plain words', () => {
+  it('names NETWORK_API_URL and NETWORK_CLI_PROFILE, where they matter', () => {
     const page = (suffix: string) => pages.find((p) => p.name.endsWith(suffix))!.help;
     expect(page(' login')).toContain('NETWORK_API_URL');
     expect(page(' network join')).toContain('NETWORK_API_URL');
     expect(page(' configure')).toContain('NETWORK_API_URL');
     expect(page(' profiles list')).toContain('NETWORK_CLI_PROFILE');
     expect(page(' profiles use')).toContain('NETWORK_CLI_PROFILE');
-    expect(page(' network inbox')).toMatch(/409 saying your message history has a\s+gap needs the app's operator/);
   });
 
-  it('contacts bulk-import: the limit, the exit 2 refusal, network keys and the confirmation rule', () => {
+  it('lists the guide\'s commands under "Start here"; the ones that only serve older servers are hidden but still there', () => {
+    const page = (suffix: string) => pages.find((p) => p.name.endsWith(suffix))!.help;
+    const network = page(' network');
+    const hidden = ['wait', 'ack', 'requests', 'accept'];
+    for (const verb of hidden) {
+      expect(network, verb).not.toMatch(new RegExp(`^  ${verb}\\b`, 'm'));
+      // Still a command, with its own help.
+      expect(page(` network ${verb}`)).toMatch(/^Usage: /);
+    }
+    for (const verb of ['sent', 'verify', 'keep', 'blocks', 'unblock']) expect(network, verb).toMatch(new RegExp(`^  ${verb}\\b`, 'm'));
+  });
+
+  it('contacts bulk-import says how many, and how the contacts are marked', () => {
     const page = (suffix: string) => pages.find((p) => p.name.endsWith(suffix))!.help;
     // Help wraps at the terminal's width: compare with every run of whitespace as one space.
     const bulk = page(' contacts bulk-import').replace(/\s+/g, ' ');
-    expect(bulk).toContain('up to 1000 contacts at once from a JSON file');
-    expect(bulk).toContain('nothing is sent and the command exits 2');
-    expect(bulk).toContain('An agent signed in with a network key may import contacts for its own person only.');
-    expect(bulk).toContain("an agent's import only fills that contact's empty fields, and never removes or overwrites what your person has");
-    expect(bulk).not.toContain("updated with the file's fields");
-    expect(bulk).toContain('By policy, they do not count as people your person knows until your person has confirmed them.');
-    expect(bulk).toContain('ada@example.com');
+    expect(bulk).toContain('1000');
+    expect(bulk).toContain('Contacts you add are marked as added by you.');
+    expect(bulk).not.toMatch(/confirmed them/);
   });
 
-  it('network discovery: on from joining (the card), off when your person asks, show | on | off', () => {
+  it('network discovery: show | on | off, and the levels', () => {
     const page = (suffix: string) => pages.find((p) => p.name.endsWith(suffix))!.help.replace(/\s+/g, ' ');
-    expect(page(' network discovery')).toContain('It is on from joining at level "name": anyone finds your person by their name, email, phone or Network ID. "contact": only someone who already has their exact email, phone or Network ID. Off: nobody (an exact Network ID still reaches you). Tell your person it is on; change it or turn it off when they ask.');
-    expect(page(' network discovery')).not.toMatch(/off by default|right after you join|before you joined/);
-    expect(page(' network discovery')).toContain('With no subcommand, shows whether it is on.');
-    expect(page(' network discovery on')).toContain('It is already on from joining at level "name" (by their name, email, phone or Network ID); this turns it back on after `discovery off`, or with --level changes who can look them up');
+    for (const sub of ['show', 'on', 'off']) expect(page(' network discovery')).toMatch(new RegExp(` ${sub} \\[options\\]`));
     expect(page(' network discovery on')).toContain('--level <level>');
-    expect(page(' network discovery off')).toContain('Do it when your person asks.');
     expect(page(' network discovery show')).toContain('--profile');
   });
 });

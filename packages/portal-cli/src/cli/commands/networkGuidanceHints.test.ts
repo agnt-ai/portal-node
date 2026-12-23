@@ -26,7 +26,7 @@ describe('the server\'s hints on sent and inbox', () => {
     const a = await networkInbox(withHint, {});
     expect(a.notice).toBe('note: Reading the mailbox marks nothing read. 2 messages are unread: take them with listen (it marks them read). Unread: 2 unread from a@acme.test (2).');
     const older = { network: { inbox: vi.fn().mockResolvedValue(page) } } as any;
-    expect((await networkInbox(older, {})).notice).toMatch(/^mailbox: 2 unread from a@acme\.test \(2\)\. Read them with/);
+    expect((await networkInbox(older, {})).notice).toMatch(/^mailbox: 2 unread from a@acme\.test \(2\)\. `\S+ network listen` takes them/);
   });
 
   it('sent <id>\'s summary says what send\'s word means, never a bare accepted for an email (second cold agent)', async () => {
@@ -36,8 +36,8 @@ describe('the server\'s hints on sent and inbox', () => {
       { to: 'ghost@acme.test', status: 'rejected', reason: 'no_such_address', delivery: 'no_such_address' },
     ] }) } } as any;
     const line = (await networkSent(client, ID, {})).notice!.split('\n')[0];
-    expect(line).toBe('delivery: sam@acme.example written to their email or phone (you cannot tell whether an agent has it), '
-      + 'lee-agent@acme.test in their inbox (no read receipts: a reply is how you know it was read), ghost@acme.test rejected (no such address)');
+    expect(line).toBe('delivery: sam@acme.example sent to their email or phone (it arrives only if they have an agent), '
+      + 'lee-agent@acme.test in their agent\'s inbox, unread, ghost@acme.test rejected (no such Network ID)');
   });
 
   it('send prints the server\'s hint once: in the answer as it came and on stderr, never copied into notes', async () => {
@@ -45,9 +45,8 @@ describe('the server\'s hints on sent and inbox', () => {
     const client = { network: {
       send: vi.fn().mockResolvedValue({ id: ID, receivedAt: 't', recipients: [{ to: 'sam@acme.example', status: 'accepted', delivery: 'looking' }], hint }),
       sentList: vi.fn().mockResolvedValue({ sends: [] }),
-      getWebhook: vi.fn().mockResolvedValue({ webhook: { status: 'active', url: 'https://h.example.test/x', consecutiveFailures: 0 } }),
     } } as any;
-    const out = await networkSend(client, { to: ['sam@acme.example'], subject: 'Lunch', text: 'Hi' }, { processes: async () => [], scheduledSince: async () => undefined }) as any;
+    const out = await networkSend(client, { to: ['sam@acme.example'], subject: 'Lunch', text: 'Hi' }, { lastCheck: async () => new Date().toISOString() }) as any;
     expect(out.result.hint).toBe(hint);
     expect(out.result.notes).toBeUndefined();
     expect(out.notice.split(hint)).toHaveLength(2);

@@ -19,6 +19,7 @@ import {
 import { unreadSummaryLine } from './mailboxFormat.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
+import { markInboxCheck } from '../utils/credentials.js';
 
 /** The most items one listen hands over: the server's own cap. */
 export const LISTEN_MAX_LIMIT = 50;
@@ -44,13 +45,11 @@ const realClock: WaitClock = {
  */
 export function listenNotice(got: NetworkListenResult): string {
   if (got.hint) return `note: ${got.hint}`;
-  if (got.status === 'empty') return 'note: nothing unread. This call already waited, so run listen again to keep waiting; never call it in a faster loop.';
+  if (got.status === 'empty') return 'note: nothing unread; this call already waited.';
   const n = got.messages.length;
   const rest = unreadSummaryLine(got.unread);
-  return `note: ${n === 1 ? 'This message is' : `These ${n} messages are`} now read: nothing to acknowledge. ` +
-    (got.more || rest
-      ? `${rest ? `More waiting: ${rest}.` : 'More is unread.'} Handle these, then run listen again at once.`
-      : 'Handle these, then run listen again to wait for more.');
+  return `note: ${n === 1 ? 'this message is' : `these ${n} messages are`} now marked read.` +
+    (got.more || rest ? ` ${rest ? `More waiting: ${rest}` : 'More is unread'}; run listen again.` : '');
 }
 
 /**
@@ -112,4 +111,10 @@ export async function networkListen(client: PortalClient, opts: NetworkListenOpt
 }
 
 export const runNetworkListen = (opts: NetworkListenOptions) =>
-  runNetworkVerb('listen', async () => networkListen(await clientFor(await networkProfile(opts.profile)), opts));
+  runNetworkVerb('listen', async () => {
+    const profile = await networkProfile(opts.profile);
+    const answer = await networkListen(await clientFor(profile), opts);
+    // An empty answer is a check too. A time that cannot be written never fails the command.
+    await markInboxCheck(profile).catch(() => undefined);
+    return answer;
+  });

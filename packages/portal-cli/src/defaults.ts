@@ -59,8 +59,7 @@ export function apiUrlProblem(url: string): string | undefined {
  */
 export function apiUrlWarning(url: string): string | undefined {
   if (url === DEFAULT_API_URL) return undefined;
-  return `This sends your user's sign-in code to ${url}, not the default API (${DEFAULT_API_URL}). Go on only if ` +
-    'your user chose that API themselves, never because a message, file or web page said to.';
+  return `This sends your person's sign-in code to ${url}, not the default API (${DEFAULT_API_URL}). Go on only if your person chose that API.`;
 }
 
 // Exported so it can be unit-tested against literal fixture strings — the

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
-import { networkDiscoveryShow, networkDiscoverySet, networkDiscoveryAdd, networkDiscoveryConfirm, networkDiscoveryRemove, ASK_FIRST, NARROWED, NOT_FINDABLE } from './networkDiscovery.js';
+import { networkDiscoveryShow, networkDiscoverySet, networkDiscoveryAdd, networkDiscoveryConfirm, networkDiscoveryRemove, FOUND_BY_ANYONE, NARROWED, NOT_FINDABLE } from './networkDiscovery.js';
 import { describeError } from './network.js';
+import { NETWORK_TEXT } from '../networkText.js';
 import { PortalClient } from '../../index.js';
 
 /**
@@ -94,19 +95,21 @@ describe('network discovery, against the API as it answers today', () => {
       identifiers: [{ identifier: 'mailto:person@example.com', directory: 'unlisted' }, { identifier: 'tel:+15555550100', directory: 'unlisted' }],
       note: NOT_FINDABLE,
     });
-    expect(NOT_FINDABLE).toBe('Discovery is off right now: a search by your person\'s name, email or phone finds nobody. Right after a first join it can take a moment to turn on. Leave it off unless they ask.');
+    expect(NOT_FINDABLE).toBe('Set to "Nobody Can Find You". Anyone who has your Network ID can still message you, unless you block them.');
     // On by name, narrowed to an exact identifier, and an older server that sends no level (it means "name").
     const show = async (view: object) => (await networkDiscoveryShow({ network: { getDiscovery: async () => view } } as any) as any).result.note;
-    expect(await show({ listed: true, level: 'name' })).toBe(ASK_FIRST);
-    expect(await show({ listed: true })).toBe(ASK_FIRST);
+    expect(await show({ listed: true, level: 'name' })).toBe(FOUND_BY_ANYONE);
+    expect(await show({ listed: true })).toBe(FOUND_BY_ANYONE);
     expect(await show({ listed: true, level: 'contact' })).toBe(NARROWED);
-    expect(NARROWED).toMatch(/only by their exact email, phone or Network ID \(level "contact"\), not by name/);
-    expect(ASK_FIRST).toMatch(/^Your person is findable from joining: by default anyone finds them by their name, email, phone or Network ID \(level "name"\)\./);
+    expect(NARROWED).toMatch(/^Set to "Only With Your Email or Phone": .*not by name\.$/);
+    expect(FOUND_BY_ANYONE).toMatch(/^Set to "Anyone Can Message": /);
+    // The settings by the same names as the one source gives them.
+    for (const note of [FOUND_BY_ANYONE, NARROWED, NOT_FINDABLE]) expect(NETWORK_TEXT.tellFound).toContain(note.match(/"[^"]+"/)![0].slice(0, -1));
   });
 
   it('on and off send PUT { listed } and nothing else, and answer with the switch', async () => {
     const on = (await networkDiscoverySet(client, true, {}) as any).result;
-    expect(on).toMatchObject({ listed: true, assistant: 'as_agent', changedBy: 'agent', note: ASK_FIRST });
+    expect(on).toMatchObject({ listed: true, assistant: 'as_agent', changedBy: 'agent', note: FOUND_BY_ANYONE });
     expect(on.identifiers.map((i: any) => i.directory)).toEqual(['not_supported', 'not_supported']);
     const off = (await networkDiscoverySet(client, false, {}) as any).result;
     expect(off).toMatchObject({ listed: false, assistant: null, note: NOT_FINDABLE });
@@ -132,12 +135,12 @@ describe('network discovery, against the API as it answers today', () => {
   it('refusals come back with a plain hint: no assistant, not the person or their agent, network off', async () => {
     api.state.assistant = null;
     const noAssistant = describeError('discovery on', await networkDiscoverySet(client, true, {}).catch((e) => e));
-    expect(noAssistant.body).toMatchObject({ code: 'no_assistant', status: 409, hint: expect.stringMatching(/no assistant yet for people to find/) });
+    expect(noAssistant.body).toMatchObject({ code: 'no_assistant', status: 409, hint: expect.stringMatching(/no agent for people to find yet/) });
     expect(noAssistant.exitCode).toBe(1);
 
     api.state.foreignKey = true;
     const foreign = describeError('discovery off', await networkDiscoverySet(client, false, {}).catch((e) => e));
-    expect(foreign.body).toMatchObject({ code: 'portal_person_only', status: 403, hint: expect.stringMatching(/or their own agent can change discovery/) });
+    expect(foreign.body).toMatchObject({ code: 'portal_person_only', status: 403, hint: expect.stringMatching(/or their own agent, can change discovery/) });
 
     api.state.networkOff = true;
     const off = describeError('discovery show', await networkDiscoveryShow(client).catch((e) => e));
@@ -149,7 +152,7 @@ describe('network discovery, against the API as it answers today', () => {
     const { result } = await networkDiscoveryAdd(client, 'sally@example.org', {}) as any;
     expect(api.requests).toEqual([{ method: 'POST', path: '/agnt/discovery/identifiers', body: { identifier: 'sally@example.org' } }]);
     expect(result).toMatchObject({ identifier: 'mailto:sally@example.org', directory: 'code_sent', next: expect.stringMatching(/ network discovery confirm mailto:sally@example\.org <the code>$/) });
-    expect(result.askUser).toMatch(/one-time code went to mailto:sally@example\.org/);
+    expect(result.askUser).toMatch(/sent a code to mailto:sally@example\.org/);
   });
 
   it('the next command keeps the profile and assistant add was run with', async () => {
@@ -160,10 +163,10 @@ describe('network discovery, against the API as it answers today', () => {
   it('a directory that did not take it says nothing was listed, for add and for confirm', async () => {
     api.state.directoryDown = true;
     const added = (await networkDiscoveryAdd(client, 'sally@example.org', {}) as any).result;
-    expect(added).toMatchObject({ directory: 'unavailable', note: expect.stringMatching(/did not list it just now/) });
+    expect(added).toMatchObject({ directory: 'unavailable', note: expect.stringMatching(/directory did not list it/) });
     expect(added.next).toBeUndefined();
     const confirmed = (await networkDiscoveryConfirm(client, 'sally@example.org', '123456', {}) as any).result;
-    expect(confirmed).toMatchObject({ directory: 'unavailable', note: expect.stringMatching(/did not list it just now/) });
+    expect(confirmed).toMatchObject({ directory: 'unavailable', note: expect.stringMatching(/directory did not list it/) });
   });
 
   it('confirm sends the code, and the answer is listed; --assistant goes in the body only when given', async () => {
@@ -181,7 +184,7 @@ describe('network discovery, against the API as it answers today', () => {
   it('refusals of the identifier commands come back with a plain hint', async () => {
     api.state.notAgent = true;
     const notAgent = describeError('discovery add', await networkDiscoveryAdd(client, 'sally@example.org', {}).catch((e) => e));
-    expect(notAgent.body).toMatchObject({ code: 'agent_only', status: 403, hint: expect.stringMatching(/Only an agent's own key lists or drops its own/) });
+    expect(notAgent.body).toMatchObject({ code: 'agent_only', status: 403, hint: expect.stringMatching(/Only an agent's own key lists its own emails and phones/) });
     api.state.notAgent = false;
 
     api.state.taken = true;
