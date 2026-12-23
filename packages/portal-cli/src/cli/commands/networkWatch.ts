@@ -22,7 +22,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PortalClient } from '../../index.js';
-import { NetworkUsageError, describeError, plainError, withNetworkDomain, type WaitClock } from './network.js';
+import { HEX64, NetworkUsageError, describeError, plainError, withNetworkDomain, type WaitClock } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
 import { markInboxCheck } from '../utils/credentials.js';
@@ -97,6 +97,9 @@ export const runCommand: Runner = (command, input, timeoutMs) => new Promise((re
   child.stdin.end(input.json);
 });
 
+/** How many times in a row a --drain asks again after the server hands back a message this run already took. */
+export const REPEAT_MAX = 5;
+
 /** How many failures in a row that may pass a --drain retries before it gives up with exit 75. */
 export const DRAIN_MAX_RETRIES = 3;
 
@@ -138,6 +141,9 @@ export async function watchLoop(
   const checked = async () => { await deps.checked?.().catch(() => undefined); };
   let handled = 0;
   let requests = 0;
+  // Ids taken in this run, and how many times in a row the server handed one of them back.
+  const seen = new Set<string>();
+  let repeats = 0;
   let backoff = 1;
   // Failures in a row that may pass. A --drain gives up after DRAIN_MAX_RETRIES of them, so scheduled runs never pile up.
   let failures = 0;
@@ -188,12 +194,21 @@ export async function watchLoop(
       if (elapsed < 1000) await clock.sleep(1000 - elapsed);
       continue;
     }
+    // Handed back in the same run because its ack (below) could not be sent: never handled twice. A drain asks again a
+    // few times, then ends; the next scheduled run takes anything still waiting.
+    if (seen.has(got.id)) {
+      if (opts.drain && ++repeats > REPEAT_MAX) break;
+      await clock.sleep(1000);
+      continue;
+    }
+    seen.add(got.id);
+    repeats = 0;
     const started = clock.now();
     // Names the message and who sent it, never what it says: a monitor shows this line to an agent, and what another
     // party wrote must not ride in on it. The agent reads the message itself (network inbox).
     if (opts.print) {
       emit({
-        event: 'message', id: /^[0-9a-f]{64}$/.test(got.id) ? got.id : null, from: senderForLine(got.message?.untrusted?.from), receivedAt: got.receivedAt,
+        event: 'message', id: HEX64.test(got.id) ? got.id : null, from: senderForLine(got.message?.untrusted?.from), receivedAt: got.receivedAt,
         verified: got.sender?.verified ?? null, relation: got.sender?.relation ?? null, more: got.more,
       });
     }
@@ -204,6 +219,12 @@ export async function watchLoop(
     // The entry as the server gave it, its `sender` verdict included.
     const result = await run(command, { json: JSON.stringify(got), id: got.id, profile: deps.profile }, timeoutMs);
     handled++;
+    // The command ran for it, so the message is done: say so. Without this the server answers this key's next wait
+    // within 10 seconds with the same message again (its guard for an answer lost on the way), so a command quicker
+    // than that was started again and again for one message (34 times in a live run, 2026-12-23). A failed ack is left to the repeat guard above.
+    if (HEX64.test(got.id)) {
+      try { await client.network.ack({ ids: [got.id] }); } catch { /* the guard above covers it */ }
+    }
     emit({
       event: 'handled', id: got.id, exitCode: result.exitCode, signal: result.signal,
       timedOut: result.timedOut, ...(result.error ? { error: result.error } : {}), seconds: Math.round((clock.now() - started) / 1000),

@@ -61,7 +61,7 @@ describe('network doctor', () => {
     expect(gap.problem).toMatch(/^No recurring check is recorded, and no webhook or standing watch was found\./);
     expect(gap.problem).toContain('network doctor --scheduled --profile claude-code');
     // The fix is the one line a scheduler runs, naming the profile, for it does not have this shell's environment.
-    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec '<the command that starts you, with the message on stdin>'$/);
+    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec "<a fixed-prompt command that starts you; see the guide>"$/);
     expect(out.notice).toMatch(/^gap: No recurring check is recorded/m);
   });
 
@@ -199,7 +199,7 @@ describe('network doctor', () => {
     expect(stale.exitCode).toBe(1);
     const gap = (stale.result as any).gaps.find((g: any) => g.id === 'scheduled_check_stale');
     expect(gap.problem).toMatch(/last saw you check your inbox 3 hours ago/);
-    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec '/);
+    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec "/);
     expect((stale.result as any).checks.lastCheckedInbox).toEqual({ at: iso(NOW - 3 * H), ago: '3 hours' });
     // Saying --scheduled again does not hide it: the word as it stood before this run is what is judged.
     const again = await networkDoctor(withSeen(null), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });

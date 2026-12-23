@@ -340,6 +340,17 @@ describe('startUpdateCheck', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it('a command that started a moment earlier but claims second stays quiet; a stamp from a clock since set back does not', async () => {
+    seed({ checkedAt: T0, latest: '0.2.11' });
+    await startUpdateCheck(['tasks', 'list'], '0.2.3', deps({ now: () => T0 + 5 }));
+    expect(warnings).toHaveLength(1);
+    await startUpdateCheck(['tasks', 'list'], '0.2.3', deps({ now: () => T0 }));
+    expect(warnings).toHaveLength(1);
+    writeFileSync(stampPath(), `${T0 + 10_001}\n`);
+    await startUpdateCheck(['tasks', 'list'], '0.2.3', deps({ now: () => T0 }));
+    expect(warnings).toHaveLength(2);
+  });
+
   it('only a leading --version or -V is a request for the version: a value that looks like it is not', async () => {
     getJson.mockReturnValue(new Promise(() => {}));
     seed({ checkedAt: T0 - 2 * DAY, latest: '0.2.11' });

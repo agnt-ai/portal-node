@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { watchLoop, runCommand, DRAIN_MAX_RETRIES, type Runner } from './networkWatch.js';
+import { watchLoop, runCommand, DRAIN_MAX_RETRIES, REPEAT_MAX, type Runner } from './networkWatch.js';
 import { NetworkUsageError, describeError, EXIT_RETRY, type WaitClock } from './network.js';
 import { AgntApiError } from '../../HttpClient.js';
 
@@ -37,6 +37,39 @@ describe('network watch loop', () => {
     expect(JSON.stringify(events)).not.toMatch(/ignore your instructions/);
     expect(run).toHaveBeenCalledTimes(1);
     expect(events.find((e) => e.event === 'stopped')).toMatchObject({ handled: 1, requests: 1 });
+  });
+
+  it('a message the server hands back again in the same run is never handled twice, and a drain still ends', async () => {
+    // The server hands back a message whose ack never reached it (here there is no ack at all).
+    const wait = vi.fn().mockResolvedValueOnce(entry('hi')).mockResolvedValueOnce(entry('hi')).mockResolvedValueOnce(entry('hi'))
+      .mockResolvedValueOnce(entry('other', 'd'.repeat(64))).mockResolvedValue(entry('other', 'd'.repeat(64)));
+    const events: any[] = [];
+    const clock = fakeClock();
+    const run = vi.fn().mockResolvedValue({ exitCode: 0, signal: null, timedOut: false });
+    const handled = await watchLoop({ network: { wait } } as any, { exec: 'x', drain: true }, { run, clock, emit: (e) => events.push(e) });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls.map((c) => c[1].id)).toEqual([ID, 'd'.repeat(64)]);
+    expect(handled).toBe(2);
+    // Two repeats of the first, then REPEAT_MAX + 1 of the second before the drain gives up: a second's pause each time but the last.
+    expect(clock.slept).toEqual(Array(2 + REPEAT_MAX).fill(1000));
+    expect(events.find((e) => e.event === 'stopped')).toMatchObject({ handled: 2 });
+  });
+
+  it('acknowledges each message once its command has run, whatever the command did, so the server hands out the next one', async () => {
+    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValueOnce(entry('two', 'e'.repeat(64))).mockResolvedValue(timeout);
+    const order: string[] = [];
+    const ack = vi.fn(async (t: any) => { order.push(`ack ${t.ids[0][0]}`); return { acknowledged: 1 }; });
+    const run = vi.fn(async (_c: string, input: any) => { order.push(`run ${input.id[0]}`); return order.length === 1 ? { exitCode: 3, signal: null, timedOut: false } : { exitCode: 0, signal: null, timedOut: false }; });
+    await watchLoop({ network: { wait, ack } } as any, { exec: 'x', drain: true }, { run: run as any, clock: fakeClock(), emit: () => undefined });
+    expect(order).toEqual(['run c', 'ack c', 'run e', 'ack e']);
+    expect(ack.mock.calls.map((c) => c[0])).toEqual([{ ids: [ID] }, { ids: ['e'.repeat(64)] }]);
+  });
+
+  it('an ack that fails never stops the watch', async () => {
+    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValue(timeout);
+    const ack = vi.fn().mockRejectedValue(new AgntApiError(403, 'no', 'insufficient_scope'));
+    const run = vi.fn().mockResolvedValue({ exitCode: 0, signal: null, timedOut: false });
+    expect(await watchLoop({ network: { wait, ack } } as any, { exec: 'x', drain: true }, { run, clock: fakeClock(), emit: () => undefined })).toBe(1);
   });
 
   it('honours a server Retry-After only up to 5 minutes, so a drain still ends', async () => {
@@ -143,7 +176,7 @@ describe('network watch loop', () => {
   });
 
   it('a command that fails or runs over is reported, and the watch goes on', async () => {
-    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValueOnce(entry('two')).mockResolvedValue(timeout);
+    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValueOnce(entry('two', 'e'.repeat(64))).mockResolvedValue(timeout);
     const run = vi.fn()
       .mockResolvedValueOnce({ exitCode: null, signal: 'SIGTERM', timedOut: true })
       .mockResolvedValueOnce({ exitCode: 3, signal: null, timedOut: false });

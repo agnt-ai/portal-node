@@ -9,7 +9,7 @@ import { NETWORK_CORE_VERBS } from './networkHelp.js';
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // Where else these bytes live and are pinned: networkText.ts's header. After a change, put its new `shasum -a 256` here.
-const NETWORK_TEXT_SHA256 = '49e169d049b38d1aabc9dbcc3e222123d3136a13f3c5ac595160c21e5ae1ddbf';
+const NETWORK_TEXT_SHA256 = 'f46be19c7a5ab2fffaafc5cb529fd53e9d3963125f820e541b525115f8c846e6';
 
 describe('networkText.ts, the one source', () => {
   it('is byte for byte the server\'s and the connector\'s file', () => {

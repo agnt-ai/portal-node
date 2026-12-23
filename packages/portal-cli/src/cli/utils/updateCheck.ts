@@ -158,7 +158,9 @@ function claimNotice(deps: UpdateCheckDeps, now: number): boolean {
     } catch {
       /* never shown */
     }
-    if (Number.isFinite(last) && last <= now && now - last < CHECK_EVERY_MS) return false;
+    // A command that started a moment later may have claimed first, so its stamp can be slightly ahead of `now`; only a
+    // stamp further ahead than that is from a clock since set back.
+    if (Number.isFinite(last) && last - now <= LOCK_STALE_MS && now - last < CHECK_EVERY_MS) return false;
     return writeAtomically(stamp, `${now}\n`);
   } finally {
     try {
