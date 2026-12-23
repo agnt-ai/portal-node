@@ -97,6 +97,9 @@ export const runCommand: Runner = (command, input, timeoutMs) => new Promise((re
   child.stdin.end(input.json);
 });
 
+/** How many times in a row a --drain asks again after the server hands back a message this run already took. */
+export const REPEAT_MAX = 5;
+
 /** How many failures in a row that may pass a --drain retries before it gives up with exit 75. */
 export const DRAIN_MAX_RETRIES = 3;
 
@@ -138,6 +141,9 @@ export async function watchLoop(
   const checked = async () => { await deps.checked?.().catch(() => undefined); };
   let handled = 0;
   let requests = 0;
+  // Ids taken in this run, and how many times in a row the server handed one of them back.
+  const seen = new Set<string>();
+  let repeats = 0;
   let backoff = 1;
   // Failures in a row that may pass. A --drain gives up after DRAIN_MAX_RETRIES of them, so scheduled runs never pile up.
   let failures = 0;
@@ -188,6 +194,16 @@ export async function watchLoop(
       if (elapsed < 1000) await clock.sleep(1000 - elapsed);
       continue;
     }
+    // The same message again in one run: the server had not yet recorded that it was taken (seen live, 2026-12-23:
+    // one message started a fast command 34 times). It is never handled twice. A drain waits a second and asks again,
+    // a few times, then ends; the next scheduled run takes anything still waiting.
+    if (seen.has(got.id)) {
+      if (opts.drain && ++repeats > REPEAT_MAX) break;
+      await clock.sleep(1000);
+      continue;
+    }
+    seen.add(got.id);
+    repeats = 0;
     const started = clock.now();
     // Names the message and who sent it, never what it says: a monitor shows this line to an agent, and what another
     // party wrote must not ride in on it. The agent reads the message itself (network inbox).
