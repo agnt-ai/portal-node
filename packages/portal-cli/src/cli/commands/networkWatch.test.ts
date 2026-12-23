@@ -55,6 +55,23 @@ describe('network watch loop', () => {
     expect(events.find((e) => e.event === 'stopped')).toMatchObject({ handled: 2 });
   });
 
+  it('acknowledges each message once its command has run, whatever the command did, so the server hands out the next one', async () => {
+    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValueOnce(entry('two', 'e'.repeat(64))).mockResolvedValue(timeout);
+    const order: string[] = [];
+    const ack = vi.fn(async (t: any) => { order.push(`ack ${t.ids[0][0]}`); return { acknowledged: 1 }; });
+    const run = vi.fn(async (_c: string, input: any) => { order.push(`run ${input.id[0]}`); return order.length === 1 ? { exitCode: 3, signal: null, timedOut: false } : { exitCode: 0, signal: null, timedOut: false }; });
+    await watchLoop({ network: { wait, ack } } as any, { exec: 'x', drain: true }, { run: run as any, clock: fakeClock(), emit: () => undefined });
+    expect(order).toEqual(['run c', 'ack c', 'run e', 'ack e']);
+    expect(ack.mock.calls.map((c) => c[0])).toEqual([{ ids: [ID] }, { ids: ['e'.repeat(64)] }]);
+  });
+
+  it('an ack that fails never stops the watch', async () => {
+    const wait = vi.fn().mockResolvedValueOnce(entry('one')).mockResolvedValue(timeout);
+    const ack = vi.fn().mockRejectedValue(new AgntApiError(403, 'no', 'insufficient_scope'));
+    const run = vi.fn().mockResolvedValue({ exitCode: 0, signal: null, timedOut: false });
+    expect(await watchLoop({ network: { wait, ack } } as any, { exec: 'x', drain: true }, { run, clock: fakeClock(), emit: () => undefined })).toBe(1);
+  });
+
   it('honours a server Retry-After only up to 5 minutes, so a drain still ends', async () => {
     const wait = vi.fn().mockRejectedValueOnce(new AgntApiError(503, 'busy', 'unavailable', { retryAfter: 3600 })).mockResolvedValue(timeout);
     const events: any[] = [];

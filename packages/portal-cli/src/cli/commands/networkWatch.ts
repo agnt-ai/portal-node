@@ -194,9 +194,10 @@ export async function watchLoop(
       if (elapsed < 1000) await clock.sleep(1000 - elapsed);
       continue;
     }
-    // The same message again in one run: the server had not yet recorded that it was taken (seen live, 2026-12-23:
-    // one message started a fast command 34 times). It is never handled twice. A drain waits a second and asks again,
-    // a few times, then ends; the next scheduled run takes anything still waiting.
+    // The same message again in one run: the server hands a key's last message out again for 10 seconds unless it was
+    // acknowledged (seen live, 2026-12-23: one message started a fast command 34 times). The ack after the command
+    // normally prevents this; if it could not be sent, the message is still never handled twice. A drain waits a
+    // second and asks again, a few times, then ends; the next scheduled run takes anything still waiting.
     if (seen.has(got.id)) {
       if (opts.drain && ++repeats > REPEAT_MAX) break;
       await clock.sleep(1000);
@@ -220,6 +221,12 @@ export async function watchLoop(
     // The entry as the server gave it, its `sender` verdict included.
     const result = await run(command, { json: JSON.stringify(got), id: got.id, profile: deps.profile }, timeoutMs);
     handled++;
+    // The command ran for it, so the message is done: say so. Without this the server answers this key's next wait
+    // within 10 seconds with the same message again (its guard for an answer lost on the way), so a command quicker
+    // than that was started again and again for one message. A failed ack is left to the repeat guard above.
+    if (/^[0-9a-f]{64}$/.test(got.id)) {
+      try { await client.network.ack({ ids: [got.id] }); } catch { /* the guard above covers it */ }
+    }
     emit({
       event: 'handled', id: got.id, exitCode: result.exitCode, signal: result.signal,
       timedOut: result.timedOut, ...(result.error ? { error: result.error } : {}), seconds: Math.round((clock.now() - started) / 1000),
