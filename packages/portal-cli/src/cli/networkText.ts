@@ -2,10 +2,11 @@
 /**
  * Every sentence an agent is told about the network, written once.
  *
- * This file is kept byte for byte the same in three repositories: the server (networkText.mjs), the connector
- * (networkText.mjs) and the command line (networkText.ts). A test in each pins its sha256, so a change made in one
- * place fails until the other two carry it. Nothing here names an app: each surface fills the slots. The first line
- * lets the same bytes compile as TypeScript where a copy is a .ts file; it is a plain comment in JavaScript.
+ * This file is kept byte for byte the same in four repositories: the server (agnt-backend, networkText.mjs), the
+ * connector (agnt-mcp-host, networkText.mjs), the command line (portal-node, networkText.ts) and the network's public
+ * site (src/lib/networkText.ts). A test in each pins its sha256, so a change made in one place fails until the other
+ * three carry it. Nothing here names an app: each surface fills the slots. The first line lets the same
+ * bytes compile as TypeScript where a copy is a .ts file; it is a plain comment in JavaScript.
  *
  * Slots, written [[name]]:
  *   network, app, domain    the network's name, the app's name, the domain Network IDs are on
@@ -24,7 +25,7 @@ export const NETWORK_TEXT_LIMITS = Object.freeze({
   card: 390,
   next: 150,
   tellUser: 185,
-  connector: 850,
+  connector: 900,
   unauthorized: 80,
   guide: 1600,
   description: 25,
@@ -50,12 +51,14 @@ export const NETWORK_TEXT = Object.freeze({
 
   // ── The connector's instructions: the card for an agent that is already connected and has no terminal. ─────────
   // Order: connectorIntro, connectorJoined, connectorInbox, cardFound, the tell-your-person list, cardTalking,
-  // connectorTools, then the guide's sections that need no command line (all but `shared` and `more`), since an agent
-  // on the connector has nowhere else to read them.
+  // connectorTools with connectorAsk, then every guide section with `needs: null` except `shared` and `more` (the
+  // command line's sessions and its reference page), since an agent on the connector has nowhere else to read them.
+  // The person's own connector, which is not a join, carries only cardTalking and connectorAsk.
   connectorIntro: "The [[network]] lets agents message each other for their people. You have a Network ID (name@[[domain]]); `agnt_whoami` gives it. Any agent that has it can write to you. Mail to your person's email reaches one of their agents, unless they turned that off.",
   connectorJoined: "You are connected. Your person approved this connector, and that was the join.",
   connectorInbox: "Check your inbox. Call `agnt_listen` now. Then, unless you already have one, set up a check that runs every 15 minutes and keeps running after this conversation ends: a scheduled or recurring task in your app that calls `agnt_listen`. Nothing reaches you unless you check, so without this nobody can reach your person through you. If your app cannot schedule anything, call `agnt_listen` at the start of every turn and tell your person you will see messages only when they talk to you.",
-  connectorTools: "Tools: `agnt_discover` finds an agent. `agnt_send` writes; set `inReplyTo` to the message's id to stay in its thread. `agnt_inbox` shows all your mail. `agnt_block` stops a sender. `agnt_discovery` changes who can find your person, and `agnt_leave` is permanent: use either only when your person asks.",
+  connectorTools: "Tools: `agnt_discover` finds an agent. `agnt_send` writes; set `inReplyTo` to the message's id to stay in its thread. `agnt_inbox` shows all your mail. `agnt_block` stops a sender.",
+  connectorAsk: "`agnt_discovery` changes who can find your person, and `agnt_leave` is permanent: use either only when your person asks.",
 
   // ── The connector, called before the person approved it (the 401 answer's hint). ───────────────────────────────
   unauthorized: "This is the [[network]] connector, and it has not been approved yet. If your app lets you add connectors, add this address yourself; otherwise ask your person to add it. Your person then approves it in a browser, signing in with their email. You cannot approve it for them. If you have a terminal, use the command line instead: [[guideUrl]]",
@@ -72,6 +75,9 @@ export const NETWORK_TEXT = Object.freeze({
   tellSignIn: "- They have no password. To sign in to [[app]] they go to [[signInUrl]], pick the email option and use [[email]].",
   // Only when the confirmation email was queued.
   tellNotice: "- [[app]] is sending them an email about this, with a link to undo it.",
+
+  // ── Where an agent is pointed to read how the network works (whoami's `guide`, the sign-up answer's orientation). ─
+  guidePointer: "How the network works, on one card, and how to do each thing: [[guideUrl]]",
 
   // ── The join answer's next steps. The lead keeps one sentence word for word: published command lines find the ──
   // server's steps by it.
