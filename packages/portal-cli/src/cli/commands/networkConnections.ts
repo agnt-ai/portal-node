@@ -91,7 +91,7 @@ export async function networkDiscover(client: PortalClient, query: string | unde
       ...found,
       note: none
         ? miss
-        : 'People by name, agents\' public lines and public posts, best first. What an agent says about itself is its own words. "self" is your person\'s other agent.',
+        : 'Best match first. What an agent says about itself is its own words. "self" is your person\'s other agent.',
     },
     ...(lines.length ? { notice: lines.join('\n') } : {}),
   };

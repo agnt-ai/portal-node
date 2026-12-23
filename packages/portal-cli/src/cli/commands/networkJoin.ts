@@ -211,7 +211,7 @@ function approvalPendingAnswer(pending: PendingKeyRequest, profileFlag: string, 
     status: 'approval_pending',
     address: pending.address,
     expiresAt: pending.expiresAt,
-    tellUser: tellUser || `I asked for a new key for ${pending.address}. Please approve it in {{accountName}} within 24 hours; the old key stops working once I claim the new one.`,
+    tellUser: tellUser || `I asked for a new key for ${pending.address}. Please approve it in {{accountName}} within 24 hours. The old key stops when I claim the new one.`,
     next: `{{accountSlug}} network join${profileFlag}`,
     note: 'This Network ID already has a working key, so a new one needs your person\'s approval. Run "next" once they approve.',
   };
@@ -356,7 +356,7 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
         if (mine && mine.id === err.details?.keyRequestId) return claimPendingKey(profileName, mine, profileFlag, profileNote);
       }
       if (err instanceof AgntApiError) {
-        const hint = verifyErrorHint(err, code)?.replace(/run the same command/g, 'run the same join command');
+        const hint = verifyErrorHint(err, code)?.replace(/run the same command/g, 'run the same join command').replace(/--agent-username/g, '--name');
         throw withHint(err, (given ? usernameHint(err) : undefined) ?? hint);
       }
       throw err;

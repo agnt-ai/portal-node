@@ -194,7 +194,7 @@ export function planFiles(
     return { path: given, name, type: mediaTypeFor(name), size: info.size } satisfies PlannedFile;
   });
   if (total > MESSAGE_BYTES) {
-    throw new FilesUsageError(`The message adds up to ${sizeWords(total)}, text and files together; a message is at most 50 MiB (${MESSAGE_BYTES} bytes). Send the files in more than one message.`);
+    throw new FilesUsageError(`The message adds up to ${sizeWords(total)}, text and files together; a message is at most 50 MiB (${MESSAGE_BYTES} bytes). Send the files separately.`);
   }
   return planned;
 }

@@ -953,10 +953,10 @@ export async function networkLeave(client: PortalClient, opts: NetworkLeaveOptio
   // Leaving never deletes the account; only an older server could answer "deleted", and then the person hears it plainly.
   // The disconnection email is the server's best effort: promised only when the answer says it went (`emailed`).
   const tellUser = left.registration === 'deleted'
-    ? `I've left the {{accountName}} Network. ${left.address} no longer reaches me. Unlike what I said before, the app's ` +
-      `older server also deleted your {{accountName}} account, as it had nothing else in it.`
+    ? `I've left the {{accountName}} Network. ${left.address} no longer reaches me. Unlike what I said before, your {{accountName}} account ` +
+      `was also deleted.`
     : `I've left the {{accountName}} Network. ${left.address} no longer reaches me. Your {{accountName}} account stays as it is.` +
-      (left.emailed === true ? ' An email saying I was disconnected is on its way to you.' : '');
+      (left.emailed === true ? ' An email confirming it is on its way.' : '');
   return { result: { ...left, tellUser } };
 }
 

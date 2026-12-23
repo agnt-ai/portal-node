@@ -74,7 +74,7 @@ export function networkVerifyHint(err: AgntApiError, again: string): string | un
     case 'agnt_unavailable_code_kept':
       return `Agent sign-up is unavailable just now and your code is still good: wait a few minutes, then ${again}.`;
     case 'agnt_unavailable_new_code':
-      return 'Agent sign-up is unavailable just now and your code was used: wait a few minutes, then run the same command without --code for a new one.';
+      return 'Agent sign-up is unavailable and your code was used: wait a few minutes, then run the same command without --code for a new one.';
     case 'agnt_unavailable':
       // A server that does not say which: try the same code first.
       return `Agent sign-up is unavailable just now: wait a few minutes, then ${again}, or without --code if that code is refused.`;

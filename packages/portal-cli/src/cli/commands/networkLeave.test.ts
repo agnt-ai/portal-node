@@ -54,7 +54,7 @@ describe('network leave', () => {
   it('promises the disconnection email only when the server says it went', async () => {
     const leave = vi.fn().mockResolvedValue({ status: 'left', address: ADDRESS, registration: 'kept', keysRevoked: 1, emailed: true });
     const { result } = await networkLeave(client(leave), { confirm: ADDRESS }) as any;
-    expect(result.tellUser).toMatch(/stays as it is\. An email saying I was disconnected is on its way to you\.$/);
+    expect(result.tellUser).toMatch(/stays as it is\. An email confirming it is on its way\.$/);
   });
 
   it('after leaving, a 401 means the leave went through: logout, never a new sign-up', () => {
@@ -65,7 +65,7 @@ describe('network leave', () => {
   it('an older server that says it deleted the account is reported plainly', async () => {
     const leave = vi.fn().mockResolvedValue({ status: 'left', address: ADDRESS, registration: 'deleted', keysRevoked: 1 });
     const { result } = await networkLeave(client(leave), { confirm: ADDRESS }) as any;
-    expect(result.tellUser).toMatch(new RegExp(`Unlike what I said before, the app's older server also deleted your ${APP_RE} account`));
+    expect(result.tellUser).toMatch(new RegExp(`Unlike what I said before, your ${APP_RE} account was also deleted`));
   });
 
   it('network_scope says the key is for network commands only, and the rest is the person\'s', () => {

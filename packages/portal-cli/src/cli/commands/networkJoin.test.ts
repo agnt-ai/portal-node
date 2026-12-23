@@ -364,7 +364,7 @@ describe('network join', () => {
     })) as any;
     const err = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', username: 'sunny-side' }).catch((e) => e);
     expect((global.fetch as any).mock.calls).toHaveLength(1);
-    expect(describeError('join', err).body.hint).toMatch(/taken after your code was used.*no --code to email a new code/);
+    expect(describeError('join', err).body.hint).toMatch(/taken after your code was used: run the same join command with another --name and no --code to email a new code/);
   });
 
   it('agnt_not_enabled is not retried with another name, and says to tell the person', async () => {

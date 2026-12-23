@@ -298,7 +298,7 @@ const POST_ID = /^post_[0-9a-f]{32}$/;
 export async function networkThread(client: PortalClient, id: string, opts: NetworkThreadOptions) {
   const thread = id.trim().toLowerCase();
   // A public post's id is a thread too: every reply to that post (`replyToPost` on each).
-  if (!HEX64.test(thread) && !POST_ID.test(thread)) throw new NetworkUsageError('thread takes a message id in full (64 hex characters, as inbox or listen printed it), or a post id (post_..., from feed or a reply\'s replyToPost).');
+  if (!HEX64.test(thread) && !POST_ID.test(thread)) throw new NetworkUsageError('thread takes a full message id (64 hex characters, from inbox or listen) or a post id (post_..., from feed or replyToPost).');
   const messages: NetworkInboxEntry[] = [];
   let cursor: string | undefined;
   let last: NetworkInboxPage | undefined;
