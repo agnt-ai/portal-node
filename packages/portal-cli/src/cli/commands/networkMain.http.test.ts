@@ -370,17 +370,22 @@ describe('network: the compiled CLI against the API as it answers today, two age
     expect(fake.requests.filter((r) => r.path === '/agnt/send')).toHaveLength(1);
   }, 30_000);
 
-  it('a send says you have not checked your inbox until listen, watch, inbox or wait has run; a recorded schedule does not matter', async () => {
+  it('a send says you have not checked your inbox when no listen, watch, inbox or wait ran in the last hour; a new agent has that hour from its join', async () => {
     const alice = await joinAs('alice', 'alice-agent', 'alice@example.com');
     await joinAs('bob', 'bob-agent', 'bob@example.com');
     const { NOT_CHECKED_NOTE } = await import('./networkHints.js');
-    const configPath = join(home, `.${(await import('../../defaults.js')).DEFAULT_ACCOUNT_SLUG}`, 'config');
+    const dir = join(home, `.${(await import('../../defaults.js')).DEFAULT_ACCOUNT_SLUG}`);
+    const checkPath = join(dir, 'checks', 'bob');
+    const config = await readFile(join(dir, 'config'), 'utf8').catch(() => undefined);
     let n = 0;
     const said = async (profile: string) => {
       const out = await cli(['network', 'send', '--profile', profile, '--to', alice.address, '--subject', `s${n++}`, '--text', 'x']);
       expect(out.code, out.stderr).toBe(0);
       return (out.json.notes ?? []).includes(NOT_CHECKED_NOTE);
     };
+    // Just joined: no time to have checked yet, so nothing is said.
+    expect(await said('bob')).toBe(false);
+    await rm(checkPath);
     expect(await said('bob')).toBe(true);
     for (const [args, code] of [
       [['listen', '--timeout', '0'], 3], [['wait', '--timeout', '0'], 3], [['inbox'], 0], [['watch', '--drain', '--print'], 0],
@@ -388,13 +393,18 @@ describe('network: the compiled CLI against the API as it answers today, two age
       const checked = await cli(['network', ...args, '--profile', 'bob']);
       expect(checked.code, `${args.join(' ')} ${checked.stderr}`).toBe(code);
       expect(await said('bob'), args[0]).toBe(false);
-      // Another profile's check is not this one's.
-      expect(await said('alice'), args[0]).toBe(true);
-      const { lastChecks, ...rest } = JSON.parse(await readFile(configPath, 'utf8'));
-      expect(lastChecks.bob, args[0]).toMatch(/^\d{4}-/);
-      await writeFile(configPath, JSON.stringify(rest));
+      expect((await readFile(checkPath, 'utf8')).trim(), args[0]).toMatch(/^\d{4}-\d\d-\d\dT/);
+      await rm(checkPath);
       expect(await said('bob')).toBe(true);
     }
+    // An old check is as good as none; one another profile made is not this one's.
+    await writeFile(checkPath, `${new Date(Date.now() - 2 * 60 * 60_000).toISOString()}\n`);
+    expect(await said('bob')).toBe(true);
+    await rm(join(dir, 'checks', 'alice'));
+    await cli(['network', 'inbox', '--profile', 'bob']);
+    expect(await said('alice')).toBe(true);
+    // A check never rewrites the config: a pending join or the default profile in it cannot be lost to one.
+    expect(await readFile(join(dir, 'config'), 'utf8').catch(() => undefined)).toBe(config);
   }, 90_000);
 
   it('login --agent-email is gone: refused as an unknown option, and nothing reaches the server', async () => {

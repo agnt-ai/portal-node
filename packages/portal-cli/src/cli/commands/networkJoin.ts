@@ -24,7 +24,7 @@
 import { randomBytes } from 'node:crypto';
 import { publicRequest, AgntApiError } from '../../HttpClient.js';
 import { PortalClient } from '../../index.js';
-import { saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
+import { markInboxCheck, saveProfile, resolveProfile, pendingKeyRequest, setPendingKeyRequest, pendingJoinProfile, setPendingJoinProfile, type PendingKeyRequest } from '../utils/credentials.js';
 import { DEFAULT_API_URL, envProfileName, apiUrlProblem, apiUrlWarning, resolveApiUrl, resolveDefaultAccountSlug } from '../../defaults.js';
 import { signupFieldsFrom, verifyErrorHint, flagWord, type LoginOptions } from './login.js';
 import { NetworkUsageError, connectContactsStep } from './network.js';
@@ -375,6 +375,8 @@ export async function networkJoin(opts: JoinOptions): Promise<{ result: unknown;
   }
   const issued = result as AgentAuthVerifyResult;
   await saveProfile(profileName, { apiUrl, apiKey: issued.apiKey, apiKeyId: issued.apiKeyId, account });
+  // The hour in which `send` says nothing about checking starts now: a new agent has had no time to check yet.
+  await markInboxCheck(profileName).catch(() => undefined);
   await setPendingJoinProfile(email, undefined).catch(() => undefined);
 
   if (!issued.agnt) {

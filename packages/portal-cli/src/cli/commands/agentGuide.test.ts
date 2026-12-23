@@ -27,9 +27,11 @@ describe('agent-guide', () => {
   }
 
   it('prints the guide; --for <harness> is still accepted and prints the same one', async () => {
-    expect(await run({})).toEqual({ code: undefined, stdout: `${renderGuide()}\n`, stderr: '' });
+    // With its frontmatter: `agent-guide > .../SKILL.md` makes a skill, as it always has.
+    expect(await run({})).toEqual({ code: undefined, stdout: renderSkill(), stderr: '' });
+    expect(renderSkill()).toMatch(/^---\nname: /);
     for (const harness of ['claude-code', 'codex', 'server', 'chat-only', 'another']) {
-      expect(await run({ for: harness }), harness).toEqual({ code: undefined, stdout: `${renderGuide()}\n`, stderr: '' });
+      expect(await run({ for: harness }), harness).toEqual({ code: undefined, stdout: renderSkill(), stderr: '' });
     }
   });
 

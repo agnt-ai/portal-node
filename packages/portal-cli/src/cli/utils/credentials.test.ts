@@ -201,7 +201,7 @@ describe('credentials', () => {
   });
 
   describe('the last inbox check', () => {
-    it('is kept per profile, beside the other config, and written at most once in five minutes', async () => {
+    it('is kept per profile, in its own file, and written at most once in five minutes', async () => {
       const { markInboxCheck, lastInboxCheck, markScheduledCheck, scheduledCheckSince, LAST_CHECK_EVERY_MS } = await import('./credentials.js');
       const at = (ms: number) => new Date(Date.parse('2026-12-22T10:00:00Z') + ms);
       expect(await lastInboxCheck('claude-code')).toBeUndefined();
@@ -217,6 +217,29 @@ describe('credentials', () => {
       // A time in the future (the clock was set back) is replaced, never kept.
       await markInboxCheck('claude-code', at(0));
       expect(await lastInboxCheck('claude-code')).toBe(at(0).toISOString());
+    });
+
+    it('never rewrites the config: one it cannot read is left as it is, and each profile has its own file', async () => {
+      const { markInboxCheck, lastInboxCheck, markScheduledCheck } = await import('./credentials.js');
+      const { readFile, writeFile, readdir } = await import('fs/promises');
+      await markScheduledCheck('claude-code', new Date('2026-12-22T10:00:00Z'));
+      const dir = join(fakeHome, (await readdir(fakeHome)).find((name) => name.startsWith('.'))!);
+      const config = join(dir, 'config');
+      const whole = await readFile(config, 'utf-8');
+      await markInboxCheck('claude-code', new Date('2026-12-22T10:00:00Z'));
+      expect(await readFile(config, 'utf-8')).toBe(whole);
+      // Cut short (a write that was interrupted): a check must not write an empty config over it.
+      await writeFile(config, whole.slice(0, 10));
+      await markInboxCheck('codex', new Date('2026-12-22T10:00:00Z'));
+      expect(await readFile(config, 'utf-8')).toBe(whole.slice(0, 10));
+      expect(await lastInboxCheck('codex')).toBe('2026-12-22T10:00:00.000Z');
+      const names = Array.from({ length: 20 }, (_, i) => `p${i}`);
+      // One after another: this file's mock of `os` is not applied to imports that start at the same moment.
+      for (const name of names) await markInboxCheck(name, new Date('2026-12-22T11:00:00Z'));
+      for (const name of names) expect(await lastInboxCheck(name), name).toBe('2026-12-22T11:00:00.000Z');
+      // No half-written or leftover file beside them, and a name with a slash stays inside the folder.
+      await markInboxCheck('../x', new Date('2026-12-22T11:00:00Z'));
+      expect((await readdir(join(dir, 'checks'))).sort()).toEqual(['claude-code', 'codex', ...names, encodeURIComponent('../x')].sort());
     });
 
     it('with no profile given it goes by the profile that resolves', async () => {

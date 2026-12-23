@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { INSTALL_COMMAND, renderGuide } from '../networkCore.js';
+import { INSTALL_COMMAND, renderSkill } from '../networkCore.js';
 
 /**
  * {{accountSlug}} agent-guide — prints the {{accountName}} Network guide: the card, then how to do each thing in it
@@ -32,5 +32,6 @@ export async function runAgentGuide(opts: { path?: boolean; install?: boolean; t
     await runNetworkVerb('agent-guide --install', async () => ({ result: installGuide({ to: opts.to }) }));
     return;
   }
-  process.stdout.write(opts.path ? `${skillPath()}\n` : `${renderGuide()}\n`);
+  // With its frontmatter, as before: `agent-guide > .../SKILL.md` must still make a skill.
+  process.stdout.write(opts.path ? `${skillPath()}\n` : renderSkill());
 }

@@ -7,7 +7,7 @@
 import type { PortalClient } from '../../index.js';
 import type { NetworkSendResult, NetworkReachability } from '../../types.js';
 import { HINT_DEADLINE_MS } from '../utils/listener.js';
-import { lastInboxCheck } from '../utils/credentials.js';
+import { lastInboxCheck, whenAskedCheckSince } from '../utils/credentials.js';
 
 /** How long after the last inbox check a send says so. */
 export const CHECK_RECENT_MS = 60 * 60_000;
@@ -18,8 +18,10 @@ export const NOT_CHECKED_NOTE =
 
 /** What a send's notes read from this computer, replaceable in tests. */
 export interface SendNoteDeps {
-  /** When this profile last checked its inbox here; this CLI's config by default. */
+  /** When this profile last checked its inbox here; this CLI's own record by default. */
   lastCheck?: (profile: string | undefined) => Promise<string | undefined>;
+  /** When this profile's person was told it checks only when asked, if ever. */
+  whenAsked?: (profile: string | undefined) => Promise<string | undefined>;
   now?: () => number;
 }
 
@@ -49,7 +51,10 @@ export async function sendNotes(
   const notes: string[] = [];
   try {
     const at = Date.parse((await (deps.lastCheck ?? lastInboxCheck)(opts.profile)) ?? '');
-    if (!((deps.now ?? Date.now)() - at < CHECK_RECENT_MS)) notes.push(NOT_CHECKED_NOTE);
+    // Said only to an agent that is meant to check on its own: one whose person was told it sees messages only when
+    // they ask (`doctor --when-asked`) has nothing to set up.
+    const whenAsked = await (deps.whenAsked ?? whenAskedCheckSince)(opts.profile).catch(() => undefined);
+    if (!whenAsked && !((deps.now ?? Date.now)() - at < CHECK_RECENT_MS)) notes.push(NOT_CHECKED_NOTE);
   } catch {
     // Not knowing is not a reason to say anything.
   }

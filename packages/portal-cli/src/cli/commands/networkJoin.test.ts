@@ -11,6 +11,7 @@ const APP = DEFAULT_ACCOUNT_NAME;
 
 vi.mock('../utils/credentials.js', () => ({
   saveProfile: vi.fn().mockResolvedValue(undefined),
+  markInboxCheck: vi.fn().mockResolvedValue(undefined),
   resolveProfileName: vi.fn().mockImplementation(async (name?: string) => name ?? 'default'),
   resolveProfile: vi.fn(),
   pendingKeyRequest: vi.fn().mockResolvedValue(undefined),
