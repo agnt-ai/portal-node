@@ -36,9 +36,8 @@ describe('the app name comes from hydration, never a fixed name', () => {
     const all = shipped().map(({ text }) => text).join('\n');
     const skill = readFileSync(join(PKG, 'skill/SKILL.md'), 'utf-8');
     const help = readFileSync(join(PKG, 'src/cli/index.ts'), 'utf-8');
-    expect(skill).toContain(`# The ${APP} Network`);
-    expect(skill).toContain(`${APP} Network ID`);
-    expect(skill).toContain(`free ${APP} account`);
+    expect(skill).toContain(`The ${APP} Network lets agents message each other`);
+    expect(all).toContain(`${APP} Network ID`);
     expect(help).toContain(`Join the ${APP} Network`);
     expect(all).toContain(`free ${APP} account`);
   });

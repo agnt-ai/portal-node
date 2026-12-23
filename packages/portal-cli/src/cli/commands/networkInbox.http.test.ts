@@ -141,17 +141,16 @@ describe('network inbox: real HTTP resource and compiled CLI', () => {
     expect(requests[0].query.get('since')).toBe(TOKEN);
   });
 
-  it('help describes since and brief event retention, and hides --after, without contacting a service', async () => {
+  it('help lists every option, and hides --after, without contacting a service', async () => {
     const out = await cli(['--help']);
     expect(out.code).toBe(0);
     expect(out.stdout).toMatch(/--since <token>/);
     expect(out.stdout).not.toMatch(/--after/);
-    expect(out.stdout).toMatch(/keep\s+token,\s+more\s+and\s+all\s+event\s+lists/);
-    // The mailbox view: the filters, the cursor, and the warning that one page is not the inbox.
-    for (const flag of ['--unread', '--from <address>', '--thread <id>', '--sent', '--all', '--order <order>', '--cursor <cursor>', '--mark-read']) {
+    // The mailbox view: the filters, and the cursor that gives the next page.
+    for (const flag of ['--unread', '--from <sender>', '--thread <id>', '--sent', '--all', '--order <order>', '--cursor <cursor>', '--mark-read']) {
       expect(out.stdout).toContain(flag);
     }
-    expect(out.stdout).toMatch(/ONE PAGE IS NOT THE INBOX/);
+    expect(out.stdout).toMatch(/When "more" is true, --cursor gives the next page/);
     expect(requests).toEqual([]);
   });
 });

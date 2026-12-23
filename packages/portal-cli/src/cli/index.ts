@@ -125,14 +125,14 @@ import { startUpdateCheck, noteServerUpdate } from './utils/updateCheck.js';
 const ERROR_HINTS: Record<string, string> = {
   // Booking and scheduling wait for a timezone the person confirmed, not an IP guess.
   timezone_unconfirmed:
-    'This needs a confirmed timezone, and the one on the account is missing or a guess. Ask your user which\n' +
+    'This needs a confirmed timezone, and the one on the account is missing or a guess. Ask your person which\n' +
     'timezone they are in, then set it (any timezone you set counts as confirmed):\n' +
     '  {{accountSlug}} me update \'{"timezone":"America/New_York"}\'',
   network_scope:
-    'Your key only works for {{accountName}} Network commands and your profile. Everything else in the account is\n' +
-    'your person\'s: they can sign in to {{accountName}} to use it.',
+    'Your key only works for {{accountName}} Network commands and your profile. The rest of the\n' +
+    'account is your person\'s: they can sign in to {{accountName}} to use it.',
   pair_bound_key:
-    'This key acts only as the agent it was signed up for: it cannot act as another assistant or mint keys.',
+    'This key acts only as the agent it was signed up for: it cannot act as another agent or mint keys.',
 };
 
 function reportAndExit(err: unknown): never {
@@ -151,7 +151,7 @@ function reportAndExit(err: unknown): never {
     }
     if (err.errorCode === 'onboarding_incomplete') {
       console.error('');
-      console.error('This server needs a timezone and working hours before the account can be used. Ask your user for');
+      console.error('This server needs a timezone and working hours before the account can be used. Ask your person for');
       console.error('them, then run:');
       console.error('  {{accountSlug}} onboard --timezone "America/New_York" --working-hours \'{"MO":[{"start":"09:00","end":"17:00"}]}\'');
     }
@@ -2348,7 +2348,7 @@ networkCmd
 
 const networkWebhookCmd = networkCmd
   .command('webhook')
-  .description('A signed push to your https URL per message. Network-Webhook-Signature is v1= plus the hex HMAC-SHA256, keyed with your secret, of Network-Webhook-Timestamp, a dot and the body.');
+  .description('A signed push to your https URL per message. Network-Webhook-Signature is v1= plus the hex HMAC-SHA256, by your secret, of Network-Webhook-Timestamp, "." and the body.');
 
 networkWebhookCmd
   .command('set')

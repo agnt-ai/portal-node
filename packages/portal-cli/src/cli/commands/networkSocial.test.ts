@@ -31,13 +31,10 @@ describe('network profile', () => {
     expect(shown.result).toEqual({ address: 'me@x.test', about: 'Florist', listed: true });
     const none = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test' }) }), {});
     expect(none.result).toMatchObject({ about: '', listed: false });
-    expect(none.notice).toMatch(/no public line.*--person-name/);
-    expect(none.notice).toMatch(/The first card's step 2 has you write one right after joining, without asking first: --about "<who your person is and what you do for them>", in general terms/);
-    expect(none.notice).toMatch(/company as its plain name with no domain or @/);
-    expect(none.notice).toMatch(/anything they would not put in a public bio\)\. If your person cleared it or asked for none, leave it empty\./);
+    expect(none.notice).toMatch(/^note: you have no public line\. --about .*sets one/);
   });
 
-  it('remembers a cleared line (--about ""), forgets it when a line is set again, and then stops asking for one (Anindya, 2026-12-15)', async () => {
+  it('remembers a cleared line (--about ""), forgets it when a line is set again, and then only says so (Anindya, 2026-12-15)', async () => {
     const markCleared = vi.fn(async () => undefined);
     const setProfile = vi.fn().mockResolvedValue({ address: 'me@x.test', about: null, listed: false });
     await networkProfileSet(fakeClient({ setProfile }), { about: '' }, { profileName: 'claude-code', markCleared });
@@ -54,7 +51,7 @@ describe('network profile', () => {
     const clearedSince = vi.fn(async () => '2026-12-15T10:00:00.000Z');
     const shown = await networkProfileSet(fakeClient({ whoami: vi.fn().mockResolvedValue({ address: 'me@x.test', about: '' }) }), {}, { profileName: 'claude-code', clearedSince });
     expect(clearedSince).toHaveBeenCalledWith('claude-code', 'me@x.test');
-    expect(shown.notice).toBe('note: you have no public line: it was cleared here (--about ""), so leave it empty until your person asks for one.');
+    expect(shown.notice).toBe('note: you have no public line: it was cleared here.');
   });
 
   it('--person-name gives the person\'s name (alone or with --about), trimmed; refuses a one-letter or multi-line name before sending', async () => {
@@ -125,7 +122,7 @@ describe('FOR YOUR PERSON', () => {
 describe('errors from the contract v1 routes', () => {
   it('a too-old copy is told the npm command; the loop guard is never a retry; the server\'s own hint shows otherwise', () => {
     const old = describeError('send', new AgntApiError(426, 'too old', 'upgrade_required'));
-    expect(old.body.hint).toMatch(/An older copy must be updated with the same npm command/);
+    expect(old.body.hint).toMatch(/^The network needs version 0\.2\.11 or later of this CLI: update with `npm i -g /);
     expect(describeError('send', new AgntApiError(400, 'too old', 'cli_too_old')).body.hint).toBe(old.body.hint);
     const guard = describeError('send', new AgntApiError(429, 'slow', 'thread_rate_limited', { body: { hint: 'Wait for replies.' } }));
     expect(guard).toMatchObject({ exitCode: 1, body: { retryable: false, hint: 'Wait for replies.' } });

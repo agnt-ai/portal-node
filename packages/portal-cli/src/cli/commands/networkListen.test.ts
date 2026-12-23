@@ -24,7 +24,7 @@ describe('network listen', () => {
     expect(out.result).toMatchObject({ status: 'messages', more: false });
     expect((out.result as any).messages).toHaveLength(3);
     expect(listen).toHaveBeenCalledWith({ from: 'bob@agent.example.net', timeout: WAIT_CALL_SECONDS, limit: 10, assistant: undefined });
-    expect(out.notice).toMatch(/These 3 messages are now read: nothing to acknowledge/);
+    expect(out.notice).toMatch(/these 3 messages are now marked read/);
   });
 
   it('keeps calling while the server answers empty, then exits 3 with an empty answer once --timeout is spent', async () => {
@@ -35,7 +35,7 @@ describe('network listen', () => {
     expect(out.result).toMatchObject({ status: 'empty', messages: [], more: false, waitedSeconds: 45 });
     // Calls of at most WAIT_CALL_SECONDS, the last one shortened to what is left.
     expect(listen.mock.calls.map(([o]) => o.timeout)).toEqual([20, 20, 5]);
-    expect(out.notice).toMatch(/This call already waited, so run listen again to keep waiting; never call it in a faster loop/);
+    expect(out.notice).toMatch(/nothing unread; this call already waited/);
   });
 
   it('never turns an empty answer that came back at once into a tight loop', async () => {
@@ -64,7 +64,7 @@ describe('network listen', () => {
 
   it('says to listen again at once when more is unread than the batch', async () => {
     const out = await networkListen(fakeClient({ listen: vi.fn().mockResolvedValue(batch(2, true)) }), {}, fakeClock());
-    expect(out.notice).toMatch(/Handle these, then run listen again at once/);
+    expect(out.notice).toMatch(/More waiting: 4 unread; run listen again/);
   });
 
   it("prints the server's own hint when it gives one, and nothing of its own", () => {

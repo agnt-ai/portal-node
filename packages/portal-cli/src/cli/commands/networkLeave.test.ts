@@ -30,9 +30,9 @@ describe('network leave', () => {
     expect(c.network.leave).not.toHaveBeenCalled();
     const { body, exitCode } = describeError('leave', err);
     expect(exitCode).toBe(EXIT_USAGE);
-    expect(body.askUser).toMatch(new RegExp(`^Do you want me to leave the ${APP_RE} Network\\? .*${ADDRESS.replace(/\./g, '\\.')}.*can't be undone: if I join again later, I'll get a new Network ID\\.$`));
+    expect(body.askUser).toMatch(new RegExp(`^Do you want me to leave the ${APP_RE} Network\\? .*${ADDRESS.replace(/\./g, '\\.')}.*can't be undone: joining again gives me a new Network ID\\.`));
     expect(body.message).toContain(`network leave --confirm ${ADDRESS}`);
-    expect(body.askUser).toMatch(new RegExp(`Your ${APP_RE} account stays as it is: leaving never deletes it\\.`));
+    expect(body.askUser).toMatch(new RegExp(`Your ${APP_RE} account stays\\.$`));
     expect(body.askUser).not.toMatch(/would be deleted|is deleted/);
   });
 
@@ -58,8 +58,8 @@ describe('network leave', () => {
   });
 
   it('after leaving, a 401 means the leave went through: logout, never a new sign-up', () => {
-    expect(describeError('leave', new AgntApiError(401, 'x', 'unauthorized')).body.hint).toMatch(/leave already went through.*logout/);
-    expect(describeError('wait', new AgntApiError(401, 'x', 'unauthorized')).body.hint).toMatch(/Join again only if your person wants you on the network/);
+    expect(describeError('leave', new AgntApiError(401, 'x', 'unauthorized')).body.hint).toMatch(/the leave went through.*logout/);
+    expect(describeError('wait', new AgntApiError(401, 'x', 'unauthorized')).body.hint).toBe('Your key no longer works: tell your person.');
   });
 
   it('an older server that says it deleted the account is reported plainly', async () => {
@@ -70,16 +70,16 @@ describe('network leave', () => {
 
   it('network_scope says the key is for network commands only, and the rest is the person\'s', () => {
     expect(describeError('send', new AgntApiError(403, 'x', 'network_scope')).body.hint)
-      .toMatch(new RegExp(`^Your key only works for ${APP_RE} Network commands and your profile\\. Everything else in the account is your person's: they can sign in to ${APP_RE} to use it\\.$`));
+      .toMatch(new RegExp(`^This key works only for network commands and your profile: your person can do the rest, signed in to ${APP_RE}\\.$`));
   });
 
   it('maps the refusals plainly', () => {
-    expect(describeError('leave', new AgntApiError(400, 'x', 'confirm_mismatch')).body.hint).toMatch(new RegExp(`own ${APP_RE} Network ID.*Nothing was changed`));
+    expect(describeError('leave', new AgntApiError(400, 'x', 'confirm_mismatch')).body.hint).toMatch(/^Nothing was changed: --confirm takes your own Network ID/);
     expect(describeError('leave', new AgntApiError(403, 'x', 'pair_bound_key_required')).body.hint).toMatch(/Only the agent's own key.*link in the sign-up email/);
     expect(describeError('leave', new AgntApiError(409, 'x', 'already_left')).body.hint).toMatch(/already left.*logout/);
     const unavailable = describeError('leave', new AgntApiError(503, 'x', 'agnt_unavailable'));
     expect(unavailable.exitCode).toBe(EXIT_RETRY);
-    expect(unavailable.body.hint).toMatch(/a retry finishes it/);
+    expect(unavailable.body.hint).toMatch(/not finished.*run the same command again/);
   });
 });
 
@@ -154,10 +154,10 @@ describe('network block, unblock, blocks', () => {
   });
 
   it('maps the block refusals plainly', () => {
-    expect(describeError('block', new AgntApiError(400, 'x', 'invalid_match')).body.hint).toMatch(/network address \(name@domain\), or \*@domain/);
-    expect(describeError('block', new AgntApiError(409, 'x', 'agnt_blocks_full')).body.hint).toMatch(/Remove one first/);
+    expect(describeError('block', new AgntApiError(400, 'x', 'invalid_match')).body.hint).toMatch(/Network ID \(name@domain\), or \*@domain/);
+    expect(describeError('block', new AgntApiError(409, 'x', 'agnt_blocks_full')).body.hint).toMatch(/remove one with network unblock/);
     expect(describeError('unblock', new AgntApiError(403, 'x', 'person_block')).body.hint).toMatch(/only they can remove it/);
-    expect(describeError('block', new AgntApiError(403, 'x', 'person_only')).body.hint).toMatch(/no address on the network yet/);
+    expect(describeError('block', new AgntApiError(403, 'x', 'person_only')).body.hint).toMatch(/no Network ID yet/);
     expect(describeError('block', new AgntApiError(403, 'x', 'portal_person_only')).body.hint).toMatch(/Only your person/);
   });
 });

@@ -6,8 +6,7 @@ import { saveProfile, resolveProfile } from '../utils/credentials.js';
 import { networkProfile } from '../utils/agentIdentity.js';
 import { networkJoin } from './networkJoin.js';
 
-// Changing a username means joining again as a second agent and running both for a while ("Changing your username"
-// in the skill). This uses the real credentials file, in a temporary home, to show two profiles live side by side.
+// Changing a username means joining again as a second agent and running both for a while (a new Network ID). This uses the real credentials file, in a temporary home, to show two profiles live side by side.
 
 const answer = (status: number, body: unknown) => ({ ok: status < 400, status, headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body });
 const joined = (username: string, key: string) => ({
@@ -51,7 +50,7 @@ describe('two agents of one person side by side (the rename path)', () => {
     global.fetch = vi.fn().mockResolvedValue(answer(201, joined('newname', 'key-new'))) as any;
     const done = await networkJoin({ email: 'person@example.com', code: '2', account: 'acme', apiUrl: 'https://api.example.test', profile: 'claude-code-2', username: 'newname' }) as any;
     // A profile chosen by hand is not what bare commands find: the notice says to name it on every command.
-    expect(done.notice).toMatch(/Add --profile claude-code-2 to every command you run\.$/);
+    expect(done.notice).toMatch(/Every command needs --profile claude-code-2\.$/);
 
     expect((await resolveProfile('claude-code')).apiKey).toBe('key-old');
     expect((await resolveProfile('claude-code-2')).apiKey).toBe('key-new');

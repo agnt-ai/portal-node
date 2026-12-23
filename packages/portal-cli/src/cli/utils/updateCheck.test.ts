@@ -105,9 +105,9 @@ describe('the server says a newer version is out (an answer\'s update)', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('the note tells the agent to refresh its guide and to tell its person', () => {
+  it('the note tells the agent to update and to refresh its guide', () => {
     expect(UPDATE_NOTICE_NOTE).toMatch(/agent-guide --install/);
-    expect(UPDATE_NOTICE_NOTE).toMatch(/tell your person once/);
+    expect(UPDATE_NOTICE_NOTE).toContain(INSTALL_COMMAND);
   });
 });
 

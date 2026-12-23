@@ -200,6 +200,32 @@ describe('credentials', () => {
     });
   });
 
+  describe('the last inbox check', () => {
+    it('is kept per profile, beside the other config, and written at most once in five minutes', async () => {
+      const { markInboxCheck, lastInboxCheck, markScheduledCheck, scheduledCheckSince, LAST_CHECK_EVERY_MS } = await import('./credentials.js');
+      const at = (ms: number) => new Date(Date.parse('2026-12-22T10:00:00Z') + ms);
+      expect(await lastInboxCheck('claude-code')).toBeUndefined();
+      await markScheduledCheck('claude-code', at(0));
+      await markInboxCheck('claude-code', at(0));
+      expect(await lastInboxCheck('claude-code')).toBe(at(0).toISOString());
+      expect(await lastInboxCheck('codex')).toBeUndefined();
+      expect(await scheduledCheckSince('claude-code')).toBe(at(0).toISOString());
+      await markInboxCheck('claude-code', at(LAST_CHECK_EVERY_MS - 1));
+      expect(await lastInboxCheck('claude-code')).toBe(at(0).toISOString());
+      await markInboxCheck('claude-code', at(LAST_CHECK_EVERY_MS));
+      expect(await lastInboxCheck('claude-code')).toBe(at(LAST_CHECK_EVERY_MS).toISOString());
+      // A time in the future (the clock was set back) is replaced, never kept.
+      await markInboxCheck('claude-code', at(0));
+      expect(await lastInboxCheck('claude-code')).toBe(at(0).toISOString());
+    });
+
+    it('with no profile given it goes by the profile that resolves', async () => {
+      const { markInboxCheck, lastInboxCheck } = await import('./credentials.js');
+      await markInboxCheck(undefined, new Date('2026-12-22T10:00:00Z'));
+      expect(await lastInboxCheck('default')).toBe('2026-12-22T10:00:00.000Z');
+    });
+  });
+
   describe('a join between its two steps', () => {
     it('remembers the profile and product step 1 chose per email for an hour, keeps other config, and forgets on request', async () => {
       const { pendingJoinProfile, setPendingJoinProfile, markScheduledCheck, scheduledCheckSince } = await import('./credentials.js');

@@ -41,17 +41,17 @@ describe('network webhook', () => {
     await expect(networkWebhookSet({ network: {} } as any, {})).rejects.toBeInstanceOf(NetworkUsageError);
   });
 
-  it('set shows the secret once, with how to keep it; a replaced URL has no secret, only a note', async () => {
+  it('set shows the secret once, with what it is for; a replaced URL has no secret, only a note', async () => {
     const setWebhook = vi.fn()
       .mockResolvedValueOnce({ created: true, webhook: hook(), secret: 'whsec_test' })
       .mockResolvedValueOnce({ created: false, webhook: hook() });
     const c = { network: { setWebhook } } as any;
     const made = (await networkWebhookSet(c, { url: ' https://agent.example.test/push ', rotate: false }) as any).result;
     expect(made.secret).toBe('whsec_test');
-    expect(made.storeSecret).toMatch(/shown only now.*never put it in a message.*--rotate/);
+    expect(made.storeSecret).toMatch(/shown only now.*--rotate/);
     expect(setWebhook).toHaveBeenCalledWith('https://agent.example.test/push', { rotateSecret: false, assistant: undefined });
     const replaced = (await networkWebhookSet(c, { url: 'https://agent.example.test/push' }) as any).result;
-    expect(replaced).toEqual({ created: false, webhook: hook(), note: expect.stringMatching(/secret is unchanged.*--rotate/) });
+    expect(replaced).toEqual({ created: false, webhook: hook(), note: expect.stringMatching(/secret is unchanged/) });
     expect(replaced).not.toHaveProperty('secret');
     expect(replaced).not.toHaveProperty('storeSecret');
   });
@@ -89,7 +89,7 @@ describe('network webhook', () => {
     const c = { network: { testWebhook: vi.fn().mockResolvedValue({ queued: true }), getWebhook: vi.fn().mockResolvedValue({ webhook: hook(failed) }) } } as any;
     const out = await networkWebhookTest(c, {}, fakeClock()) as any;
     expect(out.exitCode).toBe(1);
-    expect(out.result.hint).toMatch(/answers 2xx quickly/);
+    expect(out.result.hint).toMatch(/did not answer the test push with a 2xx/);
   });
 
   it('no outcome within the wait: says to check show later', async () => {
@@ -100,17 +100,17 @@ describe('network webhook', () => {
   });
 
   it('maps the webhook refusals plainly', () => {
-    expect(describeError('webhook', new AgntApiError(400, 'x', 'invalid_url')).body.hint).toMatch(/https on port 443/);
+    expect(describeError('webhook', new AgntApiError(400, 'x', 'invalid_url')).body.hint).toMatch(/https URL on port 443/);
     expect(describeError('webhook', new AgntApiError(400, 'x', 'url_not_public')).body.hint).toMatch(/public host/);
-    expect(describeError('webhook', new AgntApiError(409, 'x', 'webhook_disabled')).body.hint).toMatch(/turn it back on/);
-    expect(describeError('webhook show', new AgntApiError(404, 'x', 'not_found')).body.hint).toMatch(/no webhook yet/);
+    expect(describeError('webhook', new AgntApiError(409, 'x', 'webhook_disabled')).body.hint).toMatch(/network webhook set --url again/);
+    expect(describeError('webhook show', new AgntApiError(404, 'x', 'not_found')).body.hint).toMatch(/has no webhook: set one/);
     // Setting one on a network that is off is not "no webhook yet".
     expect(describeError('webhook set', new AgntApiError(404, 'Not found', 'not_found')).body.hint).toMatch(/isn't on for this app/);
   });
 
   it('show and test tell "no webhook" from a network that is off by the server\'s own words', () => {
     for (const verb of ['webhook show', 'webhook test']) {
-      expect(describeError(verb, new AgntApiError(404, 'This agent has no webhook', 'not_found')).body.hint).toMatch(/no webhook yet/);
+      expect(describeError(verb, new AgntApiError(404, 'This agent has no webhook', 'not_found')).body.hint).toMatch(/has no webhook: set one/);
       expect(describeError(verb, new AgntApiError(404, 'Not found', 'not_found')).body.hint).toMatch(/isn't on for this app/);
     }
     expect(describeError('webhook remove', new AgntApiError(404, 'Not found', 'not_found')).body.hint).toMatch(/isn't on for this app/);
@@ -120,20 +120,20 @@ describe('network webhook', () => {
     const limited = describeError('webhook test', new AgntApiError(429, 'too many webhook test calls; try again later', 'rate_limited', { retryAfter: 42 }));
     expect(limited.exitCode).toBe(75);
     expect(limited.body).toMatchObject({ code: 'rate_limited', status: 429, retryable: true, retryAfter: 42 });
-    expect(limited.body.hint).toMatch(/webhook changes or test pushes.*retryAfter/);
+    expect(limited.body.hint).toMatch(/Too many webhook changes or tests.*retryAfter/);
     const conflict = describeError('webhook set', new AgntApiError(409, 'changed', 'webhook_conflict'));
     expect(conflict.exitCode).toBe(1);
     expect(conflict.body.hint).toMatch(/same command once more/);
     const disabled = describeError('webhook test', new AgntApiError(409, 'disabled', 'webhook_disabled'));
     expect(disabled).toMatchObject({ exitCode: 1, body: { code: 'webhook_disabled', status: 409, retryable: false } });
-    expect(describeError('webhook set', new AgntApiError(403, 'own agent only', 'pair_bound_key')).body.hint).toMatch(/Leave out --assistant/);
+    expect(describeError('webhook set', new AgntApiError(403, 'own agent only', 'pair_bound_key')).body.hint).toMatch(/leave out --assistant/);
   });
 
   it('a server with no webhook routes yet says so, never "no webhook yet" or "the network is off"', () => {
     for (const verb of ['webhook set', 'webhook show', 'webhook remove', 'webhook test']) {
       const hint = describeError(verb, new AgntApiError(404, 'Route not found', 'not_found')).body.hint!;
       expect(hint).toContain(`doesn't offer \`network ${verb}\` yet`);
-      expect(hint).not.toMatch(/no webhook yet|isn't on for this app/);
+      expect(hint).not.toMatch(/has no webhook|isn't on for this app/);
     }
     expect(describeError('sent', new AgntApiError(404, 'x', 'not_found')).body.hint).toMatch(/No message with that id/);
   });

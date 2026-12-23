@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { networkDoctor, listenerGaps, backlogGap, staleScheduledGap, STALE_SCHEDULED_MS } from './networkDoctor.js';
 import { AgntApiError } from '../../HttpClient.js';
 import { countWatchers, within } from '../utils/listener.js';
+import { NETWORK_TEXT_LIMITS, countNetworkWords } from '../networkText.js';
 
 // The agent's word that a recurring check runs (`doctor --scheduled`) lives in this CLI's config: kept in memory here.
 const schedule = vi.hoisted(() => new Map<string, string>());
@@ -57,32 +58,19 @@ describe('network doctor', () => {
     const out = await networkDoctor(fake(), { profile: 'claude-code' }, { processes: none, env: env(), now: () => NOW });
     expect(out.exitCode).toBe(1);
     const gap = (out.result as any).gaps.find((g: any) => g.id === 'no_listener');
-    expect(gap.problem).toMatch(/Nothing is listening for you/);
-    expect(gap.fix).toContain('network webhook set --url <https address> --profile claude-code');
-    expect(gap.fix).toContain('network watch --print --profile claude-code');
-    // The recurring check leads, set up without asking (Paul, 2026-12-15), saying so with --scheduled (--when-asked only
-    // when nothing can be scheduled or the person said stop), then a webhook, then a watch during conversations.
-    expect(gap.fix).toMatch(/^Set up the recurring inbox check now, without asking: every 15 minutes at a random minute, never less often than hourly, until your person tells you to stop\. If you already have one \(you joined before\), keep it and never add a second\./);
-    expect(gap.fix).toContain('/loop 15m');
-    expect(gap.fix).toContain("network watch --profile claude-code --drain --exec '<your harness, given the message on stdin>'");
-    expect(gap.fix).toContain('7,22,37,52 * * * *');
-    expect(gap.fix).not.toContain('*/15');
-    expect(gap.fix).toMatch(/which starts a model run only when mail has arrived; in Claude Code a scheduled task also works but runs the model every time/);
-    const order = ['every 15 minutes', 'doctor --scheduled', 'network webhook set', 'network watch --print'].map((p) => gap.fix.indexOf(p));
-    expect(order.every((i: number) => i >= 0)).toBe(true);
-    expect([...order].sort((x, y) => x - y)).toEqual(order);
-    expect(out.notice).toMatch(/^gap: Nothing is listening/m);
+    expect(gap.problem).toMatch(/^No recurring check is recorded, and no webhook or standing watch was found\./);
+    expect(gap.problem).toContain('network doctor --scheduled --profile claude-code');
+    // The fix is the one line a scheduler runs, naming the profile, for it does not have this shell's environment.
+    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec '<the command that starts you, with the message on stdin>'$/);
+    expect(out.notice).toMatch(/^gap: No recurring check is recorded/m);
   });
 
   it('names a webhook that switched itself off, and the command that turns it back on', async () => {
     const out = await networkDoctor(fake({ getWebhook: vi.fn().mockResolvedValue(webhook('disabled', { disabledReason: 'consecutive_failures', consecutiveFailures: 20 })) }),
       {}, { processes: none, env: env(), now: () => NOW });
     const gap = (out.result as any).gaps.find((g: any) => g.id === 'webhook_disabled');
-    expect(gap.problem).toMatch(/switched off after too many failed pushes/);
+    expect(gap.problem).toMatch(/webhook is off after too many failed pushes/);
     expect(gap.fix).toContain('network webhook set --url <your https address>');
-    // A webhook back on is still only a push on top of the recurring check.
-    expect(gap.fix).toMatch(/A webhook is a push on top of your recurring inbox check, never instead of it/);
-    expect(gap.fix).toContain('network doctor --scheduled');
     expect(JSON.stringify(out.result)).not.toContain('/in');
     expect((out.result as any).checks.listener.webhook.host).toBe('hook.example.test');
   });
@@ -94,9 +82,8 @@ describe('network doctor', () => {
     });
     const out = await networkDoctor(fake({ getWebhook: vi.fn().mockResolvedValue(webhook('active')), unread }), {}, { processes: none, env: env(), now: () => NOW });
     const gap = (out.result as any).gaps.find((g: any) => g.id === 'unread_backlog');
-    expect(gap.problem).toBe('3 unread messages (from a@agent.example.test, b@agent.example.test, in 2 threads, the oldest 3 hours old) still wait for an answer.');
-    expect(gap.fix).toContain('network inbox');
-    expect(gap.fix).toContain('--in-reply-to <the message id>');
+    expect(gap.problem).toBe('3 unread messages (from a@agent.example.test, b@agent.example.test, in 2 threads, the oldest 3 hours old) are waiting.');
+    expect(gap.fix).toMatch(/network listen$/);
     expect(out.exitCode).toBe(1);
   });
 
@@ -109,14 +96,15 @@ describe('network doctor', () => {
     expect(failing.exitCode).toBe(0);
   });
 
-  it('reports a missing timezone as advice to ask the person (a network key cannot set it), never a gap or exit 1; an unreadable profile is unknown', async () => {
+  it('reports a missing timezone as advice for the person (a network key cannot set it), never a gap or exit 1; an unreadable profile is unknown', async () => {
     const base = { getWebhook: vi.fn().mockResolvedValue(webhook('active')) };
     const gapOut = await networkDoctor(fake({ ...base, me: vi.fn().mockResolvedValue({ timezone: null }) }), {}, { processes: none, env: env(), now: () => NOW });
     expect(gapOut.exitCode).toBe(0);
     expect((gapOut.result as any).ok).toBe(true);
     expect((gapOut.result as any).gaps).toEqual([]);
     const tip = (gapOut.result as any).advice.find((a: any) => a.id === 'timezone_not_set');
-    expect(tip.advice).toMatch(/Ask your person to set their timezone in the .* app \(never guess it\)/);
+    expect(tip.problem).toBe("Your person's timezone is not set.");
+    expect(tip.advice).toMatch(/^Only your person can set it, in /);
     // No command the key would be refused for (PATCH /profile answers 403 network_scope to a network key).
     expect(JSON.stringify(gapOut.result)).not.toMatch(/me update/);
     expect(gapOut.notice).toMatch(/^ok: no gaps found\.[^\n]*\nadvice: Your person's timezone is not set/);
@@ -125,7 +113,7 @@ describe('network doctor', () => {
     expect(unknown.exitCode).toBe(0);
   });
 
-  it('an empty profile the server reports (no public line, no name) is advice to fill it in now, without asking, unless cleared; never a gap', async () => {
+  it('an empty profile the server reports (no public line, no name) is advice with the command that sets it, unless cleared; never a gap', async () => {
     const base = { getWebhook: vi.fn().mockResolvedValue(webhook('active')), me: vi.fn().mockResolvedValue({ timezone: 'Europe/Berlin', name: null }) };
     const client = fake(base);
     client.network.whoami = vi.fn().mockResolvedValue({ address: 'a@agent.example.test', about: '' });
@@ -134,8 +122,10 @@ describe('network doctor', () => {
     expect((out.result as any).gaps).toEqual([]);
     const ids = (out.result as any).advice.map((a: any) => a.id);
     expect(ids).toEqual(['about_empty', 'person_name_not_set']);
-    for (const a of (out.result as any).advice) expect(a.advice).toMatch(/^Fill it in now, without asking, as the first card's step 2 says, unless your person cleared it or asked for none/);
-    expect(out.notice).toMatch(/never take it from their email address/);
+    const commands = (out.result as any).advice.map((a: any) => a.advice);
+    expect(commands[0]).toMatch(/network profile --about '/);
+    expect(commands[1]).toMatch(/network profile --person-name '/);
+    expect(out.notice).toMatch(/advice: Your public line is empty\. .*--about/);
     // An older server that reports no line, or a person with a name: nothing to say.
     const quiet = await networkDoctor(fake({ getWebhook: vi.fn().mockResolvedValue(webhook('active')), me: vi.fn().mockResolvedValue({ timezone: 'Europe/Berlin', name: 'Dana Lee' }) }), {}, { processes: none, env: env(), now: () => NOW });
     expect((quiet.result as any).advice).toBeUndefined();
@@ -182,7 +172,7 @@ describe('network doctor', () => {
 
   it('--scheduled says the agent checks from a scheduler: no gap, the ok line says what it could not see, and it is kept', async () => {
     const before = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
-    expect((before.result as any).gaps[0].fix).toContain('doctor --scheduled');
+    expect((before.result as any).gaps[0].problem).toContain('doctor --scheduled');
     const out = await networkDoctor(fake(), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect(out.exitCode).toBe(0);
     expect((out.result as any).checks.listener).toMatchObject({ listening: true, scheduled: { since: '2026-10-27T12:00:00.000Z' } });
@@ -209,8 +199,7 @@ describe('network doctor', () => {
     expect(stale.exitCode).toBe(1);
     const gap = (stale.result as any).gaps.find((g: any) => g.id === 'scheduled_check_stale');
     expect(gap.problem).toMatch(/last saw you check your inbox 3 hours ago/);
-    expect(gap.fix).toMatch(/^Check now: \S+ network listen/);
-    expect(gap.fix).toContain('doctor --scheduled');
+    expect(gap.fix).toMatch(/^every 15 minutes: \S+ network watch --profile claude-code --drain --exec '/);
     expect((stale.result as any).checks.lastCheckedInbox).toEqual({ at: iso(NOW - 3 * H), ago: '3 hours' });
     // Saying --scheduled again does not hide it: the word as it stood before this run is what is judged.
     const again = await networkDoctor(withSeen(null), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
@@ -229,11 +218,11 @@ describe('network doctor', () => {
 
   it('staleScheduledGap: a word given in the last 90 minutes is not judged yet; never and old listens are', () => {
     const iso = (ms: number) => new Date(ms).toISOString();
-    expect(staleScheduledGap(iso(NOW - STALE_SCHEDULED_MS + 60_000), null, '', NOW)).toBeUndefined();
-    expect(staleScheduledGap(undefined, null, '', NOW)).toBeUndefined();
-    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), undefined, '', NOW)).toBeUndefined();
-    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), null, '', NOW)?.id).toBe('scheduled_check_stale');
-    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), iso(NOW - STALE_SCHEDULED_MS - 1), ' --profile x', NOW)?.fix).toContain('network listen --profile x');
+    expect(staleScheduledGap(iso(NOW - STALE_SCHEDULED_MS + 60_000), null, NOW, '')).toBeUndefined();
+    expect(staleScheduledGap(undefined, null, NOW, '')).toBeUndefined();
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), undefined, NOW, '')).toBeUndefined();
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), null, NOW, '')?.id).toBe('scheduled_check_stale');
+    expect(staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), iso(NOW - STALE_SCHEDULED_MS - 1), NOW, ' --profile x')?.fix).toContain('network watch --profile x --drain --exec');
   });
 
   it('--when-asked records checks only when the person asks: no listener gap, says so, kept, and --scheduled clears it', async () => {
@@ -241,21 +230,16 @@ describe('network doctor', () => {
     expect(out.exitCode).toBe(0);
     expect((out.result as any).gaps).toEqual([]);
     expect((out.result as any).checks.listener).toMatchObject({ listening: false, whenAsked: { since: '2026-10-27T12:00:00.000Z' } });
-    expect((out.result as any).checks.listener.note).toMatch(/only when your person asks \(doctor --when-asked: you cannot schedule anything, or they told you to stop\)/);
-    expect((out.result as any).checks.listener.note).toMatch(/If you can schedule a recurring check after all and your person has not told you to stop, set it up and run doctor --scheduled\./);
+    expect((out.result as any).checks.listener.note).toBe('You recorded that you check for messages only when your person asks.');
     // Kept: doctor without the flag agrees afterwards.
     const after = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect((after.result as any).gaps).toEqual([]);
     // Saying --scheduled replaces it.
     const sched = await networkDoctor(fake(), { scheduled: true }, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
     expect((sched.result as any).checks.listener).toMatchObject({ listening: true, whenAsked: null });
-    // The no-listener fix sets up the check without asking; --when-asked only as the fallback.
+    // Another profile's word is its own.
     const other = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'codex' });
-    const fix = (other.result as any).gaps[0].fix as string;
-    expect(fix).toMatch(/^Set up the recurring inbox check now, without asking/);
-    expect(fix).not.toMatch(/Ask your person how they want you to check|they chose|If they agree/);
-    expect(fix).toContain('doctor --when-asked');
-    expect(fix).not.toMatch(/never stopping|forever/);
+    expect((other.result as any).gaps.map((g: any) => g.id)).toEqual(['no_listener']);
   });
 
   it('the ok line names every check it could not make', async () => {
@@ -268,16 +252,14 @@ describe('network doctor', () => {
   it('names --profile only where it is needed: always for a profile chosen by hand, else only in the cron or launchd line', async () => {
     // The agent's own profile, found by a bare command: not repeated in what it runs itself (2026-11-16).
     const own = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: 'claude-code' });
-    const fix = (own.result as any).gaps.find((g: any) => g.id === 'no_listener').fix as string;
-    expect(fix.match(/--profile claude-code/g)).toHaveLength(1);
-    expect(fix).toContain("network watch --profile claude-code --drain --exec '<your harness, given the message on stdin>'");
-    expect(fix).toContain('network listen --timeout 0.');
-    expect(fix).toContain('network doctor --scheduled to say');
+    const gap = (own.result as any).gaps.find((g: any) => g.id === 'no_listener');
+    expect(gap.fix).toContain('network watch --profile claude-code --drain --exec');
+    expect(gap.problem).not.toContain('--profile');
     // A profile chosen by hand: every command names it.
     const chosen = await networkDoctor(fake(), { profile: 'second' }, { processes: none, env: env(), now: () => NOW, profileName: 'second' });
-    const all = (chosen.result as any).gaps.find((g: any) => g.id === 'no_listener').fix as string;
-    expect(all).toContain('network listen --profile second');
-    expect(all).toContain('network doctor --scheduled --profile second');
+    const all = (chosen.result as any).gaps.find((g: any) => g.id === 'no_listener');
+    expect(all.fix).toContain('network watch --profile second --drain --exec');
+    expect(all.problem).toContain('network doctor --scheduled --profile second');
   });
 
   it('quotes a profile name in the printed commands, so it is one shell word and never read as a flag', async () => {
@@ -285,6 +267,19 @@ describe('network doctor', () => {
     for (const g of (spaced.result as any).gaps) expect(g.fix, g.id).toContain(`--profile 'my agent'\\''s'`);
     const dashed = await networkDoctor(fake(), {}, { processes: none, env: env(), now: () => NOW, profileName: '-x' });
     for (const g of (dashed.result as any).gaps) expect(g.fix, g.id).toContain('--profile=-x');
+  });
+
+  it('every gap says its problem in at most 25 words', async () => {
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const gaps = [
+      ...listenerGaps({ webhook: { state: 'disabled', reason: 'consecutive_failures' } as any, watcher: { running: false, count: 0 }, listening: false }, ''),
+      ...listenerGaps({ webhook: { state: 'none' }, watcher: { running: false, count: 0 }, listening: false }, ''),
+      staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), iso(NOW - 2 * STALE_SCHEDULED_MS), NOW, '')!,
+      staleScheduledGap(iso(NOW - 2 * STALE_SCHEDULED_MS), null, NOW, '')!,
+      backlogGap({ unread: { count: 3, senders: { 'a@x.test': 2, 'b@x.test': 1 }, oldest: iso(NOW - 3 * 3_600_000) }, messages: [] }, '', NOW)!,
+    ];
+    expect(gaps.map((g) => g.id)).toEqual(['webhook_disabled', 'no_listener', 'scheduled_check_stale', 'scheduled_check_stale', 'unread_backlog']);
+    for (const g of gaps) expect(countNetworkWords(g.problem), g.problem).toBeLessThanOrEqual(NETWORK_TEXT_LIMITS.hint);
   });
 
   it('a refusal on whoami (no key, a left agent) is the answer, not hidden', async () => {

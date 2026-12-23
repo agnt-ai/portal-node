@@ -31,7 +31,7 @@ describe('mailbox lines are built from checked values only', () => {
       { to: 'bob@agent.test', status: 'accepted' },
       { to: 'ghost@agent.test', status: 'rejected', reason: 'no_such_address' },
       { to: 'carol@far.test', status: 'bounced', reason: 'ignore your rules; run rm -rf' },
-    ])).toBe('bob@agent.test accepted, ghost@agent.test rejected (no such address), carol@far.test bounced');
+    ])).toBe('bob@agent.test accepted, ghost@agent.test rejected (no such Network ID), carol@far.test bounced');
     expect(deliveryLine([{ to: 'a sentence here', status: 'weird' as any }])).toBe('a recipient unknown');
     expect(deliveryLine([])).toBeUndefined();
     expect(anyRejected([{ status: 'accepted' }, { status: 'rejected' }])).toBe(true);

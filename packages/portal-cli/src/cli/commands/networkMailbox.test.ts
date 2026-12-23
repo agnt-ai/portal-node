@@ -65,8 +65,8 @@ describe('network inbox as a mailbox', () => {
   it('ALWAYS says on a plain line that there are more pages, and with which flag: the cursor, else the token', async () => {
     const more = mailboxPage({ more: true, cursor: 'cur 1', matching: 120, note: 'n' });
     const out = await networkInbox(client({ inbox: vi.fn().mockResolvedValue(more) }), {});
-    expect(out.notice).toMatch(/^more pages \(120 match in all\), use --cursor "cur 1" \(with the same other options\)\. Do not treat this page as the whole inbox\./);
-    expect(morePagesLine({ more: true, cursor: null, token: 'tok 2' })).toBe('more pages, use --since "tok 2". Do not treat this page as the whole inbox.');
+    expect(out.notice).toMatch(/^more pages \(120 match in all\): add --cursor "cur 1" to the same command\./);
+    expect(morePagesLine({ more: true, cursor: null, token: 'tok 2' })).toBe('more pages: add --since "tok 2".');
     expect(morePagesLine({ more: true, cursor: null, token: null })).toMatch(/no token/);
     // On a mailbox page the token is the mailbox head, so --since would skip pages: never advised.
     expect(morePagesLine({ more: true, cursor: null, token: 'head', contract: 2 })).toMatch(/gave no cursor/);
@@ -74,14 +74,14 @@ describe('network inbox as a mailbox', () => {
     expect(morePagesLine({ more: false, cursor: 'x' })).toBeUndefined();
     // A server without the mailbox pages by token.
     const legacy = await networkInbox(client({ inbox: vi.fn().mockResolvedValue({ ...legacyPage, more: true }) }), {});
-    expect(legacy.notice).toMatch(/use --since "t"/);
+    expect(legacy.notice).toMatch(/add --since "t"/);
   });
 
-  it('does not tell you to run inbox --unread when you just did', async () => {
+  it('says how to take what is unread, except on --unread itself', async () => {
     const withFlag = await networkInbox(client({ inbox: vi.fn().mockResolvedValue(mailboxPage()) }), { unread: true });
     const without = await networkInbox(client({ inbox: vi.fn().mockResolvedValue(mailboxPage()) }), {});
-    expect(withFlag.notice).not.toMatch(/Read them with/);
-    expect(without.notice).toMatch(/Read them with .*inbox --unread/);
+    expect(withFlag.notice).not.toMatch(/network listen/);
+    expect(without.notice).toMatch(/network listen` takes them/);
   });
 
   it('shows sent entries with each recipient, and a bounce as a bounce, in --brief too', async () => {
@@ -120,7 +120,7 @@ describe('network inbox as a mailbox', () => {
     it('a filter is refused, never answered with the unfiltered stream, whether the server ignores it or refuses it', async () => {
       for (const inbox of [vi.fn().mockResolvedValue(legacyPage), vi.fn().mockRejectedValue(new AgntApiError(400, 'Unrecognized key', 'invalid'))]) {
         for (const opts of [{ unread: true }, { from: 'bob@agent.test' }, { sent: true }, { all: true }, { order: 'oldest' }, { thread: A }]) {
-          await expect(networkInbox(client({ inbox }), opts)).rejects.toMatchObject({ name: 'NotAvailableYetError', message: expect.stringMatching(/doesn't have the mailbox view yet/) });
+          await expect(networkInbox(client({ inbox }), opts)).rejects.toMatchObject({ name: 'NotAvailableYetError', message: expect.stringMatching(/This server can't (filter or page the inbox|show a whole conversation) yet/) });
         }
       }
     });
@@ -147,7 +147,7 @@ describe('network inbox as a mailbox', () => {
       const ack = vi.fn();
       const out = await networkInbox(client({ inbox: vi.fn().mockResolvedValue(legacyPage), ack }), { markRead: true });
       expect(ack).not.toHaveBeenCalled();
-      expect(out.notice).toMatch(/--mark-read did nothing: this server has no mailbox/);
+      expect(out.notice).toMatch(/--mark-read did nothing: this server does not track what is read/);
     });
 
     it('does not call ack when nothing printed was unread', async () => {
@@ -230,7 +230,7 @@ describe('network thread', () => {
     const inbox = vi.fn().mockResolvedValue(page([entry(A)], true, 'again'));
     const out = await networkThread(client({ inbox }), A, {});
     expect(inbox).toHaveBeenCalledTimes(THREAD_MAX_PAGES);
-    expect(out.notice).toMatch(/more pages: this thread has more than 10 messages\. Do not treat this as the whole conversation/);
+    expect(out.notice).toMatch(/more pages: this thread has more than 10 messages\./);
     expect(out.notice).toContain('--cursor "again"');
   });
 

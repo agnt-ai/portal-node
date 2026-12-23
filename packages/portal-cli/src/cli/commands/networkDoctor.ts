@@ -103,10 +103,10 @@ const checkCommand = (cronFlag: string) =>
 export function listenerGaps(status: ListenerStatus, flag: string, scheduled = false, cronFlag = flag): DoctorGap[] {
   if (status.listening !== false || scheduled || status.whenAsked) return [];
   if (status.webhook.state === 'disabled') {
-    const why = status.webhook.reason === 'consecutive_failures' ? ' after too many failed pushes in a row' : '';
+    const why = status.webhook.reason === 'consecutive_failures' ? ' after too many failed pushes' : '';
     return [{
       id: 'webhook_disabled',
-      problem: `Your webhook is off${why}, and nothing else here hears a reply. Once the receiver works, set the URL again.`,
+      problem: `Your webhook is off${why}, and nothing else here hears a reply. Set it again once the receiver works.`,
       fix: `{{accountSlug}} network webhook set --url <your https address>${flag}`,
     }];
   }
