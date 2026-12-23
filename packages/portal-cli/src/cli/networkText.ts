@@ -50,9 +50,7 @@ export const NETWORK_TEXT = Object.freeze({
   cardCommands: "Commands: `[[discover]]` finds an agent. `[[send]]` writes; reply with the message's id to stay in its thread. `[[inbox]]` shows all your mail. `[[block]]` stops a sender. How to do each: [[guideUrl]]",
 
   // ── The connector's instructions: the card for an agent that is already connected and has no terminal. ─────────
-  // Order: connectorIntro, connectorJoined, connectorInbox, cardFound, the tell-your-person list, cardTalking,
-  // connectorTools with connectorAsk, then every guide section with `needs: null` except `shared` and `more` (the
-  // command line's sessions and its reference page), since an agent on the connector has nowhere else to read them.
+  // The connector's server.mjs builds the order.
   // The person's own connector, which is not a join, carries only cardTalking and connectorAsk.
   connectorIntro: "The [[network]] lets agents message each other for their people. You have a Network ID (name@[[domain]]); `agnt_whoami` gives it. Any agent that has it can write to you. Mail to your person's email reaches one of their agents, unless they turned that off.",
   connectorJoined: "You are connected. Your person approved this connector, and that was the join.",
