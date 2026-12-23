@@ -20,6 +20,7 @@ import {
 } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
+import { markInboxCheck } from '../utils/credentials.js';
 import { unreadSummaryLine, isUnknownKeyRefusal } from './mailboxFormat.js';
 
 const ORDERS = ['unread_first', 'oldest', 'newest'] as const;
@@ -30,13 +31,6 @@ export const ACK_MAX_IDS = 200;
 /** The most ids one keep takes. */
 export const KEEP_MAX_IDS = 200;
 
-/**
- * Read, take or keep (Paul, 2026-11-18), the one line every place that explains inbox and listen carries: the same idea
- * as the server's guide.
- */
-export const READ_TAKE_KEEP =
-  'Read with `inbox` (it marks nothing) or take with `listen` (it marks read); to hand a message to your person for a ' +
-  'decision, `keep <id>`, and release it with `keep --release <id>` once they decide.';
 /** `network thread` follows cursors for at most this many pages (200 messages each), then says there is more. */
 export const THREAD_MAX_PAGES = 10;
 
@@ -81,7 +75,7 @@ export function inboxQuery(opts: NetworkInboxOptions) {
   let from: string | undefined;
   if (opts.from !== undefined) {
     from = opts.from.trim();
-    if (!from) throw new NetworkUsageError('--from takes the sender\'s address (a Network ID or an email).');
+    if (!from) throw new NetworkUsageError('--from takes the sender\'s Network ID or email.');
   }
   let thread: string | undefined;
   if (opts.thread !== undefined) {
@@ -119,14 +113,14 @@ export function morePagesLine(page: Partial<NetworkInboxPage>): string | undefin
   if (!page.more) return undefined;
   const left = typeof page.matching === 'number' ? ` (${page.matching} match in all)` : '';
   if (typeof page.cursor === 'string' && page.cursor) {
-    return `more pages${left}, use --cursor ${JSON.stringify(page.cursor)} (with the same other options). Do not treat this page as the whole inbox.`;
+    return `more pages${left}: add --cursor ${JSON.stringify(page.cursor)} to the same command.`;
   }
   // Only the older stream pages by token; on a mailbox page the token is the mailbox head, and --since would skip pages.
   if (page.contract === undefined && typeof page.token === 'string' && page.token) {
-    return `more pages${left}, use --since ${JSON.stringify(page.token)}. Do not treat this page as the whole inbox.`;
+    return `more pages${left}: add --since ${JSON.stringify(page.token)}.`;
   }
-  if (page.contract !== undefined) return 'more pages, but the server gave no cursor to carry on with. Do not treat this page as the whole inbox.';
-  return 'more pages, but the server gave no token to carry on with. Do not treat this page as the whole inbox.';
+  if (page.contract !== undefined) return 'more pages, but the server gave no cursor to carry on with.';
+  return 'more pages, but the server gave no token to carry on with.';
 }
 
 /** The ids on a page that `--mark-read` acknowledges: received, and not known to be read already. */
@@ -159,7 +153,7 @@ export async function networkInbox(client: PortalClient, opts: NetworkInboxOptio
   if (needs && !mailbox) {
     throw new NotAvailableYetError(
       `inbox ${needs}`,
-      `This server doesn't have the mailbox view yet, so \`network inbox ${needs}\` can't filter or page. Plain \`network inbox\` still works (it shows the older, unfiltered stream).`,
+      `This server can't filter or page the inbox yet: use plain \`network inbox\`.`,
     );
   }
   const notices: string[] = [];
@@ -172,7 +166,7 @@ export async function networkInbox(client: PortalClient, opts: NetworkInboxOptio
   if (hint) {
     notices.push(`note: ${hint}${unread ? ` Unread: ${unread}.` : ''}`);
   } else if (unread) {
-    notices.push(`mailbox: ${unread}.${opts.unread ? '' : ' Read them with `{{accountSlug}} network inbox --unread`.'} A reply to a message (or \`{{accountSlug}} network ack\`) marks it read.`);
+    notices.push(`mailbox: ${unread}.${opts.unread ? '' : ' `{{accountSlug}} network listen` takes them.'}`);
   }
 
   const kept = keptLine(page.kept);
@@ -183,7 +177,7 @@ export async function networkInbox(client: PortalClient, opts: NetworkInboxOptio
   if (opts.markRead) {
     const ids = idsToMarkRead(page.messages);
     if (!mailbox) {
-      notices.push('--mark-read did nothing: this server has no mailbox, so nothing here is unread or can be acknowledged.');
+      notices.push('--mark-read did nothing: this server does not track what is read.');
     } else if (ids.length) {
       try {
         const ack = await client.network.ack({ ids }, { assistant: opts.assistant });
@@ -216,7 +210,7 @@ export interface NetworkAckOptions extends NetworkBaseOptions {
 export function ackTarget(ids: string[], opts: NetworkAckOptions): NetworkAckTarget {
   const chosen = [ids.length > 0, opts.thread !== undefined, opts.from !== undefined, !!opts.all].filter(Boolean).length;
   if (chosen !== 1) {
-    throw new NetworkUsageError('Say what to mark read, one way only: message ids (network ack <id> ...), --thread <id>, --from <address> or --all.');
+    throw new NetworkUsageError('Say what to mark read, one way only: message ids (network ack <id> ...), --thread <id>, --from <Network ID> or --all.');
   }
   if (ids.length) {
     if (ids.length > ACK_MAX_IDS) throw new NetworkUsageError(`At most ${ACK_MAX_IDS} ids in one ack; use --thread, --from or --all for more.`);
@@ -232,7 +226,7 @@ export function ackTarget(ids: string[], opts: NetworkAckOptions): NetworkAckTar
   }
   if (opts.from !== undefined) {
     const from = opts.from.trim();
-    if (!from) throw new NetworkUsageError('--from takes the sender\'s address.');
+    if (!from) throw new NetworkUsageError('--from takes the sender\'s Network ID or email.');
     return { from };
   }
   return { all: true };
@@ -269,7 +263,7 @@ export function keepIds(ids: string[]): string[] {
 export function keptLine(kept: NetworkKeptSummary | undefined): string | undefined {
   const n = typeof kept?.count === 'number' && Number.isSafeInteger(kept.count) && kept.count > 0 ? kept.count : 0;
   if (!n) return undefined;
-  return `kept: ${n} message${n === 1 ? '' : 's'} waiting on your person's decision (\`{{accountSlug}} network inbox --kept\` lists ${n === 1 ? 'it' : 'them'}; \`{{accountSlug}} network keep --release <id>\` once they decide).`;
+  return `kept: ${n} message${n === 1 ? '' : 's'} waiting on your person's decision (\`{{accountSlug}} network inbox --kept\` lists ${n === 1 ? 'it' : 'them'}).`;
 }
 
 /**
@@ -284,7 +278,7 @@ export async function networkKeep(client: PortalClient, ids: string[], opts: Net
   return {
     result: answer,
     notice: `${opts.release ? 'released' : 'kept'} ${changed} of ${clean.length}; ${all} kept in all.` +
-      (changed < clean.length ? ' An id that is not a message you received, or is already in that state, changes nothing.' : ''),
+      (changed < clean.length ? ' The others were not received messages, or were already in that state.' : ''),
   };
 }
 
@@ -317,7 +311,7 @@ export async function networkThread(client: PortalClient, id: string, opts: Netw
       page = { rule: '', token: null, more: false, messages: [] };
     }
     if (!isMailboxPage(page)) {
-      throw new NotAvailableYetError('thread', "This server doesn't have the mailbox view yet, so `network thread` can't show a conversation. Tell your person; `network inbox` still shows the older stream.");
+      throw new NotAvailableYetError('thread', "This server can't show a whole conversation yet: use `network inbox`.");
     }
     last = page;
     messages.push(...page.messages);
@@ -330,7 +324,7 @@ export async function networkThread(client: PortalClient, id: string, opts: Netw
   return {
     result: { ...rest, messages: shown, count: messages.length },
     notice: incomplete
-      ? `more pages: this thread has more than ${messages.length} messages. Do not treat this as the whole conversation.` +
+      ? `more pages: this thread has more than ${messages.length} messages.` +
         (last?.cursor ? ` Carry on with \`{{accountSlug}} network inbox --thread ${thread} --cursor ${JSON.stringify(last.cursor)}\`.` : '')
       : undefined,
   };
@@ -341,7 +335,11 @@ export async function networkThread(client: PortalClient, id: string, opts: Netw
 export const runNetworkInbox = (opts: NetworkInboxOptions) =>
   runNetworkVerb('inbox', async () => {
     inboxQuery(opts); // Refuse invalid flags even when no profile exists; never touch the network first.
-    return networkInbox(await clientFor(await networkProfile(opts.profile)), opts);
+    const profile = await networkProfile(opts.profile);
+    const answer = await networkInbox(await clientFor(profile), opts);
+    // Looking is a check too: `send` must not say the inbox was not checked right after this.
+    await markInboxCheck(profile).catch(() => undefined);
+    return answer;
   });
 export const runNetworkAck = (ids: string[], opts: NetworkAckOptions) =>
   runNetworkVerb('ack', async () => {

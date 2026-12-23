@@ -8,8 +8,7 @@ import type {
   AgentAuthVerifyFields, AgentAuthVerifyResult, AgentSignupAgent, AgentSignupPurpose,
 } from '../../types.js';
 import type { LoginOptions } from './login.js';
-import { CONVERSATION } from './agentGuide.js';
-import { connectContactsStep, STAY_REACHABLE } from './network.js';
+import { connectContactsStep } from './network.js';
 import { firstCardFrom } from '../utils/firstCard.js';
 
 const PURPOSES: AgentSignupPurpose[] = ['account', 'network'];
@@ -53,10 +52,10 @@ export function networkVerifyHint(err: AgntApiError, again: string): string | un
   switch (err.errorCode) {
     case 'purpose_required':
     case 'invalid_purpose':
-      return `This app needs --purpose: "account" (a full {{accountName}} account) or "network" (the {{accountName}} Network only). Your code is still good: ${again} --purpose <account|network>.`;
+      return `This app needs --purpose, account or network; your code is still good: ${again} --purpose <account|network>.`;
     case 'agnt_not_enabled':
       // Refused before the code is read: nothing was created, and the code still works.
-      return "The {{accountName}} Network isn't turned on for this app yet; only its operator can turn it on. Stop and tell your user; nothing you run can fix it.";
+      return "The {{accountName}} Network isn't on for this app yet, and only its operator can turn it on: tell your person.";
     case 'purpose_not_supported':
       return `This app does not take that purpose yet. Your code is still good: ${again} --purpose account.`;
     case 'agent_required':
@@ -64,21 +63,21 @@ export function networkVerifyHint(err: AgntApiError, again: string): string | un
     case 'invalid_username':
       return `--agent-username is 2 to 28 characters: lower-case letters, digits and single hyphens. Your code is still good: ${again} and another name.`;
     case 'agnt_username_reserved':
-      return `That username is reserved. Your code is still good: ${again} and another --agent-username.`;
+      return `That name is reserved; your code is still good: ${again} and another --agent-username.`;
     case 'agnt_username_taken':
       // The same code covers both cases; the server's message says which.
       return /new code/i.test(err.message)
-        ? 'The username was taken after your code was used. Choose another --agent-username and run without --code to email a new code, then ask your user for it in your conversation.'
-        : `That username is taken. Your code is still good: ${again} and another --agent-username.`;
+        ? 'That name was taken after your code was used: run the same command with another --agent-username and no --code to email a new code.'
+        : `That name is taken; your code is still good: ${again} and another --agent-username.`;
     case 'invalid_agent':
       return `Fix the flag the message names. Your code is still good: ${again}.`;
     case 'agnt_unavailable_code_kept':
-      return `Agent sign-up is unavailable just now, and your code is still good. Wait a few minutes, then ${again}.`;
+      return `Agent sign-up is unavailable just now and your code is still good: wait a few minutes, then ${again}.`;
     case 'agnt_unavailable_new_code':
-      return 'Agent sign-up is unavailable just now, and your code was used. Wait a few minutes, then run the same command without --code to email a new one, and ask your user for it.';
+      return 'Agent sign-up is unavailable just now and your code was used: wait a few minutes, then run the same command without --code for a new one.';
     case 'agnt_unavailable':
       // A server that does not say which: try the same code first.
-      return `Agent sign-up is unavailable just now. Wait a few minutes, then ${again}; if the code is refused then, run without --code to email a new one.`;
+      return `Agent sign-up is unavailable just now: wait a few minutes, then ${again}, or without --code if that code is refused.`;
   }
   return undefined;
 }
@@ -99,12 +98,13 @@ export function networkConnected(result: AgentAuthVerifyResult, profileFlag: str
   const next = [
     `{{accountSlug}} network whoami${profileFlag}`,
     `{{accountSlug}} network send${profileFlag} --to <their Network ID> --subject "..." --text "..."`,
-    `{{accountSlug}} network wait${profileFlag}`,
+    `{{accountSlug}} network listen${profileFlag}`,
   ];
   const lines: string[] = [];
   // The person's own next step: bring their contacts in (links they open themselves).
   const connect = connectContactsStep(result.connectContactsUrl);
-  if (connect) lines.push(`Ask your user: ${connect.askUser}`);
-  lines.push(firstCardFrom(result.nextSteps).text);
-  return { tellUser, next, lines, extra: { firstCard: firstCardFrom(result.nextSteps).text, conversation: CONVERSATION, stayReachable: STAY_REACHABLE, ...(connect ? { connectContacts: connect } : {}) } };
+  if (connect) lines.push(`Ask your person: ${connect.askUser}`);
+  const firstCard = firstCardFrom(result.nextSteps, agnt.address).text;
+  lines.push(firstCard);
+  return { tellUser, next, lines, extra: { firstCard, ...(connect ? { connectContacts: connect } : {}) } };
 }

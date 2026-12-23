@@ -203,6 +203,11 @@ interface LocalConfig {
    */
   whenAskedChecks?: Record<string, string>;
   /**
+   * When each profile's agent last checked its inbox here (`network listen`, `network watch`), by profile name: `send`
+   * says so when that is over an hour ago. Written at most once in LAST_CHECK_EVERY_MS.
+   */
+  lastChecks?: Record<string, string>;
+  /**
    * Profiles whose agent cleared its public line (`network profile --about ""`), with its Network ID then and when:
    * `doctor` and `whoami` stop asking for a line the person may not want (Anindya, 2026-12-15). Setting a line again
    * removes the entry; a different Network ID on the same profile (joined again) does not inherit it. "" is the default
@@ -266,14 +271,23 @@ async function readConfig(): Promise<LocalConfig> {
   }
 }
 
+/** Written whole or not at all (a scheduled watch and a live session may write and read at once): a new file, then renamed. */
 async function writeConfig(config: LocalConfig): Promise<void> {
   const { homedir } = await import('os');
   const { join, dirname } = await import('path');
-  const { mkdir, writeFile } = await import('fs/promises');
+  const { mkdir, writeFile, rename, realpath, rm } = await import('fs/promises');
 
-  const path = configPath(homedir(), join);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  const named = configPath(homedir(), join);
+  await mkdir(dirname(named), { recursive: true });
+  const path = await realpath(named).catch(() => named);
+  const tmp = `${path}.${process.pid}`;
+  try {
+    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+    await rename(tmp, path);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
 }
 
 /** A record with one profile's entry removed. */
@@ -328,6 +342,24 @@ export async function aboutClearedSince(profile: string | undefined, address: st
  */
 export async function scheduledProfileName(profile?: string): Promise<string> {
   return profile || (await resolveProfileName().catch(() => 'default'));
+}
+
+/** How often a running watch or a repeated listen writes the time of its check: often enough for "in the last hour". */
+export const LAST_CHECK_EVERY_MS = 5 * 60_000;
+
+/** Record that this profile's agent checked its inbox just now; not written again within LAST_CHECK_EVERY_MS. */
+export async function markInboxCheck(profile: string | undefined, at: Date = new Date()): Promise<void> {
+  const key = await resolveProfileName(profile);
+  const config = await readConfig();
+  const age = at.getTime() - Date.parse(config.lastChecks?.[key] ?? '');
+  if (age >= 0 && age < LAST_CHECK_EVERY_MS) return;
+  await writeConfig({ ...config, lastChecks: { ...(config.lastChecks ?? {}), [key]: at.toISOString() } });
+}
+
+/** When this profile's agent last checked its inbox here, or undefined when it never did. */
+export async function lastInboxCheck(profile: string | undefined): Promise<string | undefined> {
+  const at = (await readConfig()).lastChecks?.[await resolveProfileName(profile)];
+  return typeof at === 'string' ? at : undefined;
 }
 
 /** When this profile's agent said it checks on a schedule, or undefined if it never did. */

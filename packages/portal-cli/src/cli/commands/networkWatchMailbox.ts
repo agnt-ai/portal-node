@@ -41,6 +41,8 @@ export interface FollowDeps {
   clock: WaitClock;
   stopped: () => boolean;
   emit: (event: Record<string, unknown>) => void;
+  /** Called after each answer from the mailbox. */
+  checked?: () => Promise<void>;
 }
 
 const isDigest = (answer: NetworkInboxDigest | NetworkInboxPage): answer is NetworkInboxDigest =>
@@ -85,7 +87,7 @@ export function messageEvent(entry: NetworkInboxEntry, more: boolean): Record<st
  * was printed). A failure that may pass backs off and keeps going; any other failure throws.
  */
 export async function followMailbox(client: PortalClient, opts: FollowOptions, deps: FollowDeps): Promise<number | 'legacy'> {
-  const { clock, stopped, emit } = deps;
+  const { clock, stopped, emit, checked = async () => undefined } = deps;
   let token: string | null = null;
   let started = false;
   let handled = 0;
@@ -118,6 +120,7 @@ export async function followMailbox(client: PortalClient, opts: FollowOptions, d
         continue;
       }
       if (!isDigest(answer)) return 'legacy';
+      await checked();
       emit(backlogEvent(answer.digest));
       started = true;
       token = typeof answer.token === 'string' && answer.token ? answer.token : null;
@@ -143,6 +146,7 @@ export async function followMailbox(client: PortalClient, opts: FollowOptions, d
     try {
       page = await client.network.inbox({ view: 'received', since: token, order: 'oldest', assistant: opts.assistant });
       backoff = 1; failures = 0;
+      await checked();
     } catch (err) {
       await pause(err);
       continue;

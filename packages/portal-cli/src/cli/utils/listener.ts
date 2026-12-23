@@ -1,8 +1,7 @@
 /**
  * Whether this agent will hear a reply: a webhook that is active, a standing watcher running on this computer, or a
- * recurring check the agent said it set up (`network doctor --scheduled`, kept in this CLI's config). `network doctor`,
- * `whoami` and `send` all ask this one place, so they never disagree (2026-11-16: doctor --scheduled said ok while send
- * said no listener). The server keeps no record of a poll that it reports back to the poller, so a standing watch is
+ * recurring check the agent said it set up (`network doctor --scheduled`, kept in this CLI's config). `network doctor`
+ * and `whoami` ask this one place, so they never disagree. The server keeps no record of a poll that it reports back to the poller, so a standing watch is
  * found by looking for its process; where that cannot be done (no `ps`, Windows) the answer is "unknown", never "not
  * running". A scheduler cannot be seen from here at all: the agent's word is all there is. The agent may instead have
  * recorded checks only when its person asks (`network doctor --when-asked`): only when it truly cannot schedule anything
@@ -154,14 +153,14 @@ export const onlyWhenAsked = (status: ListenerStatus): boolean => status.whenAsk
 export function reachabilityOf(status: ListenerStatus): Record<string, unknown> | undefined {
   if (status.listening === null && status.webhook.state === 'unknown') return undefined;
   const note = onlyWhenAsked(status)
-    ? 'You recorded that you check for messages only when your person asks (`{{accountSlug}} network doctor --when-asked`: you cannot schedule anything, or they told you to stop): you see replies only then, so tell them when one may be waiting. If you can schedule a recurring check after all and they have not told you to stop, set it up and run `{{accountSlug}} network doctor --scheduled`.'
+    ? 'You recorded that you check for messages only when your person asks.'
     : onlyScheduled(status)
-    ? 'Your recurring check will pick up a reply on its next run (you said so with `{{accountSlug}} network doctor --scheduled`).'
+    ? 'You recorded a recurring check: it picks up replies on its next run.'
     : status.listening === true
-    ? 'Something will hear a reply to what you send.'
+    ? 'Something here hears a reply.'
     : status.listening === false
-      ? 'Nothing is listening for you right now (no active webhook, no standing watch here): you will not hear replies until you set one up, or check by hand. `{{accountSlug}} network doctor` says how.'
-      : 'Could not tell whether a standing watch is running here; a webhook is not set.';
+      ? 'No webhook, standing watch or recorded recurring check was found here.'
+      : 'Could not tell whether a standing watch is running here; no webhook is set.';
   return {
     listening: status.listening,
     webhook: status.webhook.state,

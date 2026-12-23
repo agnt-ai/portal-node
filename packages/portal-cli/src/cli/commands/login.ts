@@ -23,7 +23,7 @@ import { PortalClient } from '../../index.js';
 import { saveProfile } from '../utils/credentials.js';
 import { resolveProfileName } from '../utils/credentials.js';
 import { DEFAULT_API_URL, apiUrlProblem, apiUrlWarning, resolveApiUrl, resolveDefaultAccountSlug } from '../../defaults.js';
-import { ASK_EMAIL, askForCode, findCodeHint } from '../utils/asks.js';
+import { ASK_EMAIL, askForCode } from '../utils/asks.js';
 import type { AgentAuthVerifyResult, AgentAuthVerifyFields } from '../../types.js';
 import { networkSignupFields, networkVerifyHint, networkConnected } from './loginNetwork.js';
 import { guessProduct } from '../utils/agentIdentity.js';
@@ -76,15 +76,15 @@ export function verifyErrorHint(err: AgntApiError, code: string): string | undef
     case 'bad_request':
       return `Fix the flag the message names. Your code is still good: ${again}.`;
     case 'otp_invalid':
-      return 'Wrong code. Ask your user in your conversation to check the code in their email again, then run the same command with --code <the right code>.';
+      return 'Wrong code: ask your person to check it, then run the same command with --code <the right code>.';
     case 'otp_expired':
     case 'otp_max_attempts':
-      return 'That code can no longer be used. Run the same command without --code to email a new one, then ask your user for it in your conversation.';
+      return 'That code can no longer be used: run the same command without --code to email a new one.';
     case 'key_request_open':
       // The server records one request per address at a time, and never replaces the open one. The code is used.
-      return 'That address already has an open request for a new key (waiting for your person\'s approval, or approved and not yet claimed), and its current key keeps working. If you asked for it, run `{{accountSlug}} network join` again without --code: it claims the key once they approve. If you did not, tell your person now: they deny it in the app (Assistants), then run the join without --code to email a new code.';
+      return 'A request for a new key is already open for that Network ID: run `{{accountSlug}} network join` without --code to claim it once your person approves, or tell them if you did not ask for it.';
     case 'key_approval_required':
-      return 'That address already has a working key, and that key keeps working. A new key needs your person\'s approval in the app: run `{{accountSlug}} network join` with a new code; it asks for the key and claims it once they approve.';
+      return 'That Network ID already has a working key, so a new one needs your person\'s approval: run `{{accountSlug}} network join` with a new code to ask for it.';
   }
   if (err.status === 429) return `Too many attempts. Wait${err.retryAfter !== undefined ? ` ${err.retryAfter} seconds` : ' a while'}, then try again.`;
   if (err.errorCode && CODE_KEPT.has(err.errorCode)) return `Your code is still good: ${again}.`;
@@ -173,13 +173,13 @@ export function toFillLine(profile: AgentAuthVerifyResult['profile'], profileFla
     }
   }
   if (!parts.length) return undefined;
-  return `Still to fill in (optional; ask your user, never guess): ${parts.join('; ')}. Set them with: ` +
+  return `Still to fill in (optional; ask your person): ${parts.join('; ')}. Set them with: ` +
     `{{accountSlug}} me update '{${body.join(',')}}'${profileFlag}`;
 }
 
 export async function runLogin(opts: LoginOptions): Promise<void> {
   const email = opts.email?.trim();
-  if (!email) fail('invalid', 'Give --email: your user\'s email, never your own. If you already know it (they told you, or it is the account you work in), use it without asking; otherwise ask them with "askUser". Never guess one.', { askUser: ASK_EMAIL }, 2);
+  if (!email) fail('invalid', 'Give --email: your person\'s email. "askUser" is the question to ask them if you do not know it.', { askUser: ASK_EMAIL }, 2);
 
   const account = opts.account?.trim() || resolveDefaultAccountSlug();
   if (!account) fail('invalid', 'No account configured. Pass --account <slug> (e.g. --account {{accountSlug}}).', {}, 2);
@@ -211,16 +211,14 @@ export async function runLogin(opts: LoginOptions): Promise<void> {
     // Step 2 must reach the same API, also when NETWORK_API_URL (or AGNT_API_URL) chose it: the printed command can run without that variable.
     const next = finishCommand({ ...opts, apiUrl: apiUrl !== DEFAULT_API_URL ? apiUrl : opts.apiUrl });
     const sentAt = new Date().toISOString();
-    const findCode = findCodeHint(email, sentAt);
     const warning = apiUrlWarning(apiUrl);
     emit(opts, {
-      status: 'code_sent', email, sentAt, findCode, askUser, next, ...(warning ? { apiUrl, warning } : {}),
-      note: 'Check your user\'s inbox for the code if you can; otherwise ask them in your conversation. They never need a terminal.',
+      status: 'code_sent', email, sentAt, askUser, next, ...(warning ? { apiUrl, warning } : {}),
+      note: 'A code was emailed. "askUser" asks your person for it; "next" finishes the login.',
     }, [
       ...(warning ? [`Warning: ${warning}`] : []),
       `A one-time code was emailed to ${email}.`,
-      findCode,
-      `Otherwise ask your user, in your conversation: "${askUser}"`,
+      `Ask your person: "${askUser}"`,
       `Then run: ${next}`,
     ]);
     return;
@@ -270,7 +268,7 @@ export async function runLogin(opts: LoginOptions): Promise<void> {
   const stillToFill = toFillLine(result!.profile, ` ${flagWord('--profile', profileName)}`);
   const lines = [
     `Connected as ${result!.user.email} (${account}). Saved profile "${profileName}".`,
-    `Tell your user: ${tellUser}`,
+    `Tell your person: ${tellUser}`,
     ...moreLines,
     ...(stillToFill ? [stillToFill] : []),
     'Next:', ...next.map((c) => `  ${c}`),

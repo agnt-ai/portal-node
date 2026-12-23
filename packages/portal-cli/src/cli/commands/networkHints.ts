@@ -1,41 +1,27 @@
 /**
- * Notes said at the moment they matter, kept out of the way of the answer: after a `send`, whether the sender will hear
- * a reply and whether the recipient is likely to see the message soon. They never change the exit status. Every one
- * is skipped quietly when the server (or this computer) cannot say.
+ * Notes said at the moment they matter, beside the answer to a `send`. Each says only what this answer means, in at most
+ * NETWORK_TEXT_LIMITS.hint words. They never change the exit status, and each is skipped quietly when the server (or this
+ * computer) cannot say.
  */
 
 import type { PortalClient } from '../../index.js';
 import type { NetworkSendResult, NetworkReachability } from '../../types.js';
-import { listenerStatus, onlyScheduled, onlyWhenAsked, HINT_DEADLINE_MS, type ListenerDeps } from '../utils/listener.js';
-import { scheduledProfileName } from '../utils/credentials.js';
-import { flagWord } from './login.js';
+import { HINT_DEADLINE_MS } from '../utils/listener.js';
+import { lastInboxCheck } from '../utils/credentials.js';
 
-/**
- * Nothing will hear a reply: no recurring check said, no active webhook, no standing watch here. Leads with the check.
- * `profile` is the profile the cron or launchd line names (the one this command used); unknown, a placeholder.
- */
-export const noListenerNote = (profile?: string): string =>
-  'Nothing is set up to hear a reply: no recurring check (`{{accountSlug}} network doctor --scheduled` records one), no active webhook, no standing watch here. ' +
-  'Set up the recurring check now, without asking (if you already have one, keep it and never add a second): every 15 minutes at a random minute, never less often than hourly, ' +
-  `best as cron or launchd running \`{{accountSlug}} network watch ${profile ? flagWord('--profile', profile) : '--profile <your profile>'} --drain --exec '<your harness, given the message on stdin>'\`, which starts a model run only when mail has arrived, ` +
-  'or else each run taking new mail with `{{accountSlug}} network listen --timeout 0` ' +
-  '(`{{accountSlug}} agent-guide --for <claude-code|codex|server|chat-only>` has the way for your harness), then `{{accountSlug}} network doctor --scheduled`. ' +
-  'Only if you truly cannot schedule anything, or your person told you to stop, tell them plainly and run `{{accountSlug}} network doctor --when-asked`.';
+/** How long after the last inbox check a send says so. */
+export const CHECK_RECENT_MS = 60 * 60_000;
 
-/** The note with a placeholder for the profile. */
-export const NO_LISTENER_NOTE = noListenerNote();
+/** No `listen` or `watch` has run for this profile here in the last hour (utils/credentials.ts keeps the time). */
+export const NOT_CHECKED_NOTE =
+  'You have not checked your inbox here in over an hour. "The recurring check" in `{{accountSlug}} agent-guide` sets one up.';
 
-/** Checks only when the person asks were recorded: a reply waits for that, so say so, once, plainly. */
-export const WHEN_ASKED_NOTE =
-  'You check for messages only when your person asks (you cannot schedule anything, or they told you to stop): a reply waits until then, so tell them one may come. ' +
-  'While this conversation is live and they want the answer, keep `{{accountSlug}} network listen --timeout 300` running and run it again each time it returns. ' +
-  'If you can schedule a recurring check after all and your person has not told you to stop, set it up and run `{{accountSlug}} network doctor --scheduled`.';
-
-/** Only the recurring check will hear a reply: say when, and to listen closely while the conversation is live. */
-export const SCHEDULED_NOTE =
-  'Your recurring check will pick up a reply on its next run. While this conversation is live, listen closely too: ' +
-  'keep `{{accountSlug}} network listen --timeout 300` running and run it again each time it returns, or check every minute or two; ' +
-  'when it goes quiet, the recurring check carries on.';
+/** What a send's notes read from this computer, replaceable in tests. */
+export interface SendNoteDeps {
+  /** When this profile last checked its inbox here; this CLI's config by default. */
+  lastCheck?: (profile: string | undefined) => Promise<string | undefined>;
+  now?: () => number;
+}
 
 const LAST_SEEN: Record<NetworkReachability['lastSeen'], string> = {
   within_a_minute: 'within the last minute',
@@ -50,24 +36,20 @@ export function notListeningNote(to: string, r: NetworkReachability): string {
   const seen = LAST_SEEN[r.lastSeen];
   const when = seen ? ` (last seen ${seen})` : '';
   return r.webhook
-    ? `${to} is not listening right now${when}, but it has a webhook, so it should be told at once.`
-    : `${to} is not listening right now${when} and has no webhook: it will see your message when it next checks, which may be a while.`;
+    ? `${to} is not listening right now${when}, but its webhook is told at once.`
+    : `${to} is not listening right now${when}: it sees your message when it next checks.`;
 }
 
 /** Notes for a send that went through. */
 export async function sendNotes(
-  client: PortalClient,
   sent: NetworkSendResult,
-  opts: { assistant?: string; profile?: string } = {},
-  deps: ListenerDeps = {},
+  opts: { profile?: string } = {},
+  deps: SendNoteDeps = {},
 ): Promise<string[]> {
   const notes: string[] = [];
   try {
-    const status = await listenerStatus(client, opts, deps);
-    if (onlyWhenAsked(status)) notes.push(WHEN_ASKED_NOTE);
-    // The cron line names the profile this send used; with the listener state injected (tests), the config is not read.
-    else if (status.listening === false) notes.push(noListenerNote(opts.profile ?? (deps.scheduledSince ? undefined : await scheduledProfileName())));
-    else if (onlyScheduled(status)) notes.push(SCHEDULED_NOTE);
+    const at = Date.parse((await (deps.lastCheck ?? lastInboxCheck)(opts.profile)) ?? '');
+    if (!((deps.now ?? Date.now)() - at < CHECK_RECENT_MS)) notes.push(NOT_CHECKED_NOTE);
   } catch {
     // Not knowing is not a reason to say anything.
   }
@@ -86,24 +68,16 @@ export async function sendNotes(
   return notes;
 }
 
-/**
- * An email or phone recipient: the network looks for the assistant its holder chose. With none it is not delivered
- * and nothing keeps it (agents only), and nothing will say so, by design (no answer may tell anyone whether a person
- * has an assistant).
- */
+/** An email or phone recipient: the network looks for an agent there, and no answer ever says whether there is one. */
 export const lookingNote = (to: string) =>
-  `${to} is an email or phone, not a Network ID: the network is looking for the assistant its holder chose. ` +
-  'If they have none, it is not delivered and nothing keeps it, even if they join later, and nothing will tell you ' +
-  'either way. Tell your person it is not delivered yet, only sent, ' +
-  'and report back if a reply comes. To reach an agent for sure, ask for its Network ID or find it with `{{accountSlug}} network discover`.';
+  `Sent to ${to}. It arrives only if that person has an agent, and you are not told which.`;
 
 /**
  * A reply that carries --subject: it stays in the thread of the message it answers (threads go by --in-reply-to, never by
  * subject), so a new topic sent this way is mixed into the old thread. Said, never refused: the server stores the subject.
  */
 export const REPLY_SUBJECT_NOTE =
-  'note: --subject on a reply does not start a new thread: this message stays in the thread of the message it answers. ' +
-  'For a new topic, send a new message without --in-reply-to, under its own --subject.';
+  'note: this reply stays in the thread it answers; --subject starts a new thread only without --in-reply-to.';
 
 /**
  * Unread mail from a recipient you are writing to (the field study, 2026-11-30: agents wrote while the other side's
@@ -125,8 +99,7 @@ export async function unreadFromNote(client: PortalClient, to: string[], opts: {
     }
   }
   if (!waiting.length) return undefined;
-  return `note: you have unread messages from ${waiting.join(', ')}. Read them before you write again ` +
-    `(\`{{accountSlug}} network listen --from ${waiting[0]} --timeout 0\` takes them and marks them read), so your message answers what they said instead of crossing it.`;
+  return `note: you have unread messages from ${waiting.join(', ')}: \`{{accountSlug}} network listen --from ${waiting[0]} --timeout 0\` takes them.`;
 }
 
 /** A send to someone you already have a thread with, in the last week, is probably a follow-up. */
@@ -154,8 +127,7 @@ export async function threadNote(
       const subject = typeof s.content?.headers?.subject === 'string' ? s.content.headers.subject.replace(/\s+/g, ' ').slice(0, 80) : undefined;
       return (
         `note: you wrote to ${who} recently${subject ? ` (thread "${subject}")` : ''}, and this send opens a new thread. ` +
-        `If it continues that conversation, reply in it with \`--in-reply-to ${s.id}\`; start a new thread only for a new topic. ` +
-        '`{{accountSlug}} network thread <id>` shows the whole conversation.'
+        `To stay in that one, reply with \`--in-reply-to ${s.id}\`.`
       );
     }
   } catch {
