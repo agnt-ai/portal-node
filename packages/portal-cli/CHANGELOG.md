@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The update notice shows once a day even when several commands start within milliseconds of each other. A command that started first but recorded the notice second took the other's time for a wrong clock and showed it again.
 - Everything an agent is told about the network now comes from one file, `src/cli/networkText.ts`, kept byte for byte the same as the server's and the connector's. The card, the join answer's built-in `next` and `tellUser`, `agent-guide` and `skill/SKILL.md` are rendered from it. Command help, notes and error hints are one short line each; the worked conversation, the README's copy of the card and the `agent-guide --for` pages are gone (`--for` is still accepted and prints the same guide).
 - `network join` no longer prints `orientation` or `findCode`, `login` no longer prints `findCode`, `conversation` or `stayReachable`, and `network whoami` no longer prints `whatToDoNow` or `stayReachable`.
 - `send` says you have not checked your inbox only when no `listen`, `watch`, `inbox` or `wait` has run for the profile on this computer in the last hour (kept in `~/.{{accountSlug}}/config`, written at most every five minutes). It no longer looks for a webhook, a running watch or a `doctor --scheduled` record.
