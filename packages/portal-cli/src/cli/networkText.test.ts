@@ -10,7 +10,7 @@ const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // The same bytes live in three places: the server (networkText.mjs), the connector (networkText.mjs) and here. A change
 // must land in all three: copy the file over, then put its new `shasum -a 256` here.
-const NETWORK_TEXT_SHA256 = '181171151af97dd6d6012fd4191d31b22c34d7f9fdc3a8a7561aa1176be2c6e8';
+const NETWORK_TEXT_SHA256 = '369fb8d79d595a9d32ba80be1356e32a5de29d41127b3f8975c8ad9e8aae9ede';
 
 describe('networkText.ts, the one source', () => {
   it('is byte for byte the server\'s and the connector\'s file', () => {
