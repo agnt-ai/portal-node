@@ -40,7 +40,7 @@ describe('network watch loop', () => {
   });
 
   it('a message the server hands back again in the same run is never handled twice, and a drain still ends', async () => {
-    // Seen live: the server had not yet recorded the message as taken, and one message started the command 34 times.
+    // The server hands back a message whose ack never reached it (here there is no ack at all).
     const wait = vi.fn().mockResolvedValueOnce(entry('hi')).mockResolvedValueOnce(entry('hi')).mockResolvedValueOnce(entry('hi'))
       .mockResolvedValueOnce(entry('other', 'd'.repeat(64))).mockResolvedValue(entry('other', 'd'.repeat(64)));
     const events: any[] = [];

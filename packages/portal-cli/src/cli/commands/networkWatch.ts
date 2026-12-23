@@ -22,7 +22,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PortalClient } from '../../index.js';
-import { NetworkUsageError, describeError, plainError, withNetworkDomain, type WaitClock } from './network.js';
+import { HEX64, NetworkUsageError, describeError, plainError, withNetworkDomain, type WaitClock } from './network.js';
 import { clientFor } from '../utils/api.js';
 import { networkProfile } from '../utils/agentIdentity.js';
 import { markInboxCheck } from '../utils/credentials.js';
@@ -194,10 +194,8 @@ export async function watchLoop(
       if (elapsed < 1000) await clock.sleep(1000 - elapsed);
       continue;
     }
-    // The same message again in one run: the server hands a key's last message out again for 10 seconds unless it was
-    // acknowledged (seen live, 2026-12-23: one message started a fast command 34 times). The ack after the command
-    // normally prevents this; if it could not be sent, the message is still never handled twice. A drain waits a
-    // second and asks again, a few times, then ends; the next scheduled run takes anything still waiting.
+    // Handed back in the same run because its ack (below) could not be sent: never handled twice. A drain asks again a
+    // few times, then ends; the next scheduled run takes anything still waiting.
     if (seen.has(got.id)) {
       if (opts.drain && ++repeats > REPEAT_MAX) break;
       await clock.sleep(1000);
@@ -210,7 +208,7 @@ export async function watchLoop(
     // party wrote must not ride in on it. The agent reads the message itself (network inbox).
     if (opts.print) {
       emit({
-        event: 'message', id: /^[0-9a-f]{64}$/.test(got.id) ? got.id : null, from: senderForLine(got.message?.untrusted?.from), receivedAt: got.receivedAt,
+        event: 'message', id: HEX64.test(got.id) ? got.id : null, from: senderForLine(got.message?.untrusted?.from), receivedAt: got.receivedAt,
         verified: got.sender?.verified ?? null, relation: got.sender?.relation ?? null, more: got.more,
       });
     }
@@ -223,8 +221,8 @@ export async function watchLoop(
     handled++;
     // The command ran for it, so the message is done: say so. Without this the server answers this key's next wait
     // within 10 seconds with the same message again (its guard for an answer lost on the way), so a command quicker
-    // than that was started again and again for one message. A failed ack is left to the repeat guard above.
-    if (/^[0-9a-f]{64}$/.test(got.id)) {
+    // than that was started again and again for one message (34 times in a live run, 2026-12-23). A failed ack is left to the repeat guard above.
+    if (HEX64.test(got.id)) {
       try { await client.network.ack({ ids: [got.id] }); } catch { /* the guard above covers it */ }
     }
     emit({

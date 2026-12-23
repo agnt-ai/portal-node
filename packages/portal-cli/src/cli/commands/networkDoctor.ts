@@ -93,7 +93,7 @@ function profileFlag(profile: string | undefined): string {
 
 /** The recurring check's own command; cron and launchd carry no profile, so it always names one. */
 const checkCommand = (cronFlag: string) =>
-  `{{accountSlug}} network watch${cronFlag} --drain --exec '<the command that starts you, with the message on stdin>'`;
+  `{{accountSlug}} network watch${cronFlag} --drain --exec "<a fixed-prompt command that starts you; see the guide>"`;
 
 /**
  * `flag` names the profile for commands the agent runs itself, only when it chose one by hand (a bare command already
