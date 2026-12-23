@@ -527,7 +527,7 @@ describe('after joining', () => {
         const err: any = await networkJoin({ email: 'person@example.com', code: '1', account: 'acme', apiUrl: 'https://api.example.test', username: 'claude-code-7k3m9q2x', profile: 'claude-code' }).catch((e) => e);
         expect(err.errorCode).toBe('key_request_open');
         expect(err.cliHint).toMatch(/request for a new key is already open/);
-        expect(err.cliHint).toMatch(/tell them if you did not ask for it/);
+        expect(err.cliHint).toMatch(/If it is not yours, tell them\.$/);
       }
       expect(saveProfile).not.toHaveBeenCalled();
       expect(setPendingKeyRequest).not.toHaveBeenCalledWith('claude-code', undefined);

@@ -98,7 +98,7 @@ describe('verifyErrorHint', () => {
     const hint = verifyErrorHint(e, '515151')!;
     expect(hint).toMatch(/request for a new key is already open/);
     expect(hint).toMatch(/network join` without --code to claim it once your person approves/);
-    expect(hint).toMatch(/tell them if you did not ask for it/);
+    expect(hint).toMatch(/If it is not yours, tell them\.$/);
     expect(hint).not.toContain('515151');
     expect(verifyExitCode(e)).toBe(1);
   });

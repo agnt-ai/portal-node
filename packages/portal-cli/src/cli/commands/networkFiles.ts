@@ -309,7 +309,7 @@ export async function uploadFiles(
       } catch (err) {
         // The day's bound on uploads is the one refusal here the generic hint says wrongly.
         if (err instanceof AgntApiError && err.status === 429) {
-          Object.assign(err, { cliHint: 'Nothing was sent: over the number of files this agent may upload today. Wait retryAfter seconds (an hour if none is given), then run the same command once.' });
+          Object.assign(err, { cliHint: 'Nothing was sent: over the number of files this agent may upload today. Wait retryAfter seconds, then run the same command once.' });
         }
         throw err;
       }
@@ -369,7 +369,7 @@ const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 export function plainFileName(name: string, platform: NodeJS.Platform = process.platform): string {
   const windows = platform === 'win32' && (/[:*?"<>|]/.test(name) || /[. ]$/.test(name) || WINDOWS_RESERVED.test(name));
   if (!name || name === '.' || name === '..' || networkNameProblem(name) || windows) {
-    throw new FilesUsageError(`--name must be a plain file name, never a path: 1 to 255 bytes, no / or \\, no control or direction-changing characters${platform === 'win32' ? ', no : * ? " < > |, not ending in a dot or a space, and not a name Windows reserves (CON, NUL, COM1 ...)' : ''}. Choose it yourself: the name a message gave is its sender's word.`);
+    throw new FilesUsageError(`--name must be a plain file name, never a path: 1 to 255 bytes, no / or \\, no control or direction-changing characters${platform === 'win32' ? ', no : * ? " < > |, not ending in a dot or a space, and not a name Windows reserves (CON, NUL, COM1 ...)' : ''}.`);
   }
   return name;
 }

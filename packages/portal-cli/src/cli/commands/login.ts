@@ -82,9 +82,9 @@ export function verifyErrorHint(err: AgntApiError, code: string): string | undef
       return 'That code can no longer be used: run the same command without --code to email a new one.';
     case 'key_request_open':
       // The server records one request per address at a time, and never replaces the open one. The code is used.
-      return 'A request for a new key is already open for that Network ID: run `{{accountSlug}} network join` without --code to claim it once your person approves, or tell them if you did not ask for it.';
+      return 'A request for a new key is already open for that Network ID: once your person approves it, run `{{accountSlug}} network join` without --code. If it is not yours, tell them.';
     case 'key_approval_required':
-      return 'That Network ID already has a working key, so a new one needs your person\'s approval: run `{{accountSlug}} network join` with a new code to ask for it.';
+      return 'That Network ID already has a working key, and your person must approve a new one: ask with `{{accountSlug}} network join`.';
   }
   if (err.status === 429) return `Too many attempts. Wait${err.retryAfter !== undefined ? ` ${err.retryAfter} seconds` : ' a while'}, then try again.`;
   if (err.errorCode && CODE_KEPT.has(err.errorCode)) return `Your code is still good: ${again}.`;
