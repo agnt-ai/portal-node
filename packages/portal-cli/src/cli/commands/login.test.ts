@@ -97,7 +97,7 @@ describe('verifyErrorHint', () => {
     const e = err(409, 'key_request_open', 'A new key for this address was already requested');
     const hint = verifyErrorHint(e, '515151')!;
     expect(hint).toMatch(/request for a new key is already open/);
-    expect(hint).toMatch(/network join` without --code to claim it once your person approves/);
+    expect(hint).toMatch(/once your person approves it, run `.*network join` without --code/);
     expect(hint).toMatch(/If it is not yours, tell them\.$/);
     expect(hint).not.toContain('515151');
     expect(verifyExitCode(e)).toBe(1);
